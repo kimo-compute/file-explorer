@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,13 +59,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -506,6 +510,7 @@ private fun ExplorerHeader(
                     expanded = sortMenuExpanded,
                     onDismissRequest = { sortMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     SortKey.values().forEach { key ->
                         DropdownMenuItem(
@@ -566,71 +571,100 @@ private fun EntryRow(
     onClick: () -> Unit,
     onOpenActions: () -> Unit,
 ) {
-    Row(
+    var targetOffset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val swipeOffset by animateFloatAsState(
+        targetValue = targetOffset,
+        animationSpec = if (dragging) snap() else spring(dampingRatio = 0.85f, stiffness = 700f),
+        label = "rowSwipeOffset",
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (highlighted) MaterialTheme.colorScheme.surfaceVariant
-                else MaterialTheme.colorScheme.background,
+            .clipToBounds(),
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                text = "Actions",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
             )
-            .combinedClickable(onClick = onClick, onLongClick = onOpenActions)
-            .pointerInput(entry.path) {
-                // Only accept a right-to-left swipe that begins in the
-                // rightmost 30% of the row. Vertical scrolling is untouched
-                // because the detector waits for horizontal touch slop.
-                val zoneStart = 0.70f
-                val triggerDistance = 48.dp.toPx()
-                var dragStartX = 0f
-                var draggedLeft = 0f
-                var fired = false
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        dragStartX = offset.x
-                        draggedLeft = 0f
-                        fired = false
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (fired || dragStartX < size.width * zoneStart) {
-                            return@detectHorizontalDragGestures
-                        }
-                        if (dragAmount < 0f) {
-                            draggedLeft += -dragAmount
-                            if (draggedLeft >= triggerDistance) {
-                                fired = true
-                                change.consume()
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = swipeOffset }
+                .background(
+                    if (highlighted) MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.background,
+                )
+                .combinedClickable(onClick = onClick, onLongClick = onOpenActions)
+                .pointerInput(entry.path) {
+                    // Swipe starts in the right half of the row (50%..100%).
+                    // Vertical scrolling is untouched because the detector
+                    // only claims gestures after horizontal touch slop.
+                    val zoneStart = 0.50f
+                    val maxReveal = 96.dp.toPx()
+                    val triggerDistance = 48.dp.toPx()
+                    detectHorizontalDragGestures(
+                        onDragStart = { start ->
+                            dragging = start.x >= size.width * zoneStart
+                        },
+                        onDragEnd = {
+                            if (dragging && -targetOffset >= triggerDistance) {
                                 onOpenActions()
                             }
-                        } else {
-                            draggedLeft = 0f
-                        }
-                    },
+                            dragging = false
+                            targetOffset = 0f
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            targetOffset = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            if (!dragging) return@detectHorizontalDragGestures
+                            if (dragAmount < 0f || targetOffset < 0f) {
+                                targetOffset = (targetOffset + dragAmount)
+                                    .coerceIn(-maxReveal, 0f)
+                                change.consume()
+                            }
+                        },
+                    )
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FileTypeIcon(
+                category = entry.category,
+                modifier = Modifier.size(28.dp),
+                tint = if (entry.isDir) TextPrimary else TextSecondary,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = secondaryInfo(entry),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FileTypeIcon(
-            category = entry.category,
-            modifier = Modifier.size(28.dp),
-            tint = if (entry.isDir) TextPrimary else TextSecondary,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = secondaryInfo(entry),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

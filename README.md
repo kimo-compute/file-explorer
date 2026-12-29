@@ -133,9 +133,10 @@ cargo run --bin uniffi-bindgen -- generate \
   default).
 - The bottom-right `+` expands into a compact diagonal fan with **Search** and
   **Create**. Tap outside or press Back to close it.
-- Swipe a row right-to-left starting in the rightmost 30% of the row (or
-  long-press) to open the contextual action sheet: fixed header, scrollable
-  one-column action list, centered fixed Delete button at the bottom. Limiting
+- Swipe a row right-to-left starting in the right half of the row (or
+  long-press) to open the contextual action sheet: the row follows your finger
+  and reveals an Actions background, then opens a sheet with a fixed header,
+  scrollable one-column action list and centered fixed Delete button. Limiting
   the swipe zone keeps vertical scrolling from accidentally opening the sheet.
 - Delete always asks for explicit confirmation and is permanent — there is no
   recycle bin.

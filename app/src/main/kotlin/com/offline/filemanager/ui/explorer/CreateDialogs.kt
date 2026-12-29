@@ -71,6 +71,7 @@ fun CreateBottomSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         dragHandle = { BottomSheetDefaults.DragHandle(color = Hairline) },
     ) {
         Column(
@@ -137,6 +138,7 @@ fun CreateNameDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
         title = {
             Text(
                 text = if (kind == CreateKind.FOLDER) "New folder" else "New file",
@@ -162,6 +164,7 @@ fun CreateNameDialog(
                     isError = error != null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (error != null) {
@@ -213,6 +216,7 @@ fun RenameDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("Rename", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -228,6 +232,7 @@ fun RenameDialog(
                     isError = error != null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (error != null) {
@@ -263,6 +268,7 @@ fun DeleteConfirmDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("Delete permanently?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -325,6 +331,7 @@ fun PropertiesDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("Properties", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -408,7 +415,7 @@ fun DestinationPickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth()
@@ -539,6 +546,7 @@ fun DestinationPickerDialog(
                                 }
                             }
                         },
+                        shape = RoundedCornerShape(12.dp),
                         enabled = !busy && !loading && !invalidTarget,
                     ) {
                         Text(
