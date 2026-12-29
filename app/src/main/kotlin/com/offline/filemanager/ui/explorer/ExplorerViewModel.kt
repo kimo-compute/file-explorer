@@ -46,7 +46,20 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     private val gateway: FileSystemGateway = (app as FileManagerApp).gateway
     val rootPath: String get() = gateway.rootPath
 
-    private val _state = MutableStateFlow(ExplorerUiState(currentPath = gateway.rootPath))
+    private val prefs = app.getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
+
+    private fun savedSortKey(): SortKey {
+        val name = prefs.getString(KEY_SORT_KEY, SortKey.NAME_ASC.name) ?: SortKey.NAME_ASC.name
+        return runCatching { SortKey.valueOf(name) }.getOrDefault(SortKey.NAME_ASC)
+    }
+
+    private val _state = MutableStateFlow(
+        ExplorerUiState(
+            currentPath = gateway.rootPath,
+            sortKey = savedSortKey(),
+            showHidden = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
+        ),
+    )
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
 
     private var scanJob: Job? = null
@@ -105,6 +118,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSortKey(key: SortKey) {
         if (_state.value.sortKey == key) return
+        prefs.edit().putString(KEY_SORT_KEY, key.name).apply()
         _state.update { it.copy(sortKey = key) }
         val raw = rawEntries
         val seq = loadSeq
@@ -121,6 +135,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowHidden(show: Boolean) {
         if (_state.value.showHidden == show) return
+        prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
         _state.update { it.copy(showHidden = show) }
         val raw = rawEntries
         val seq = loadSeq
@@ -381,11 +396,22 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         rawEntries = emptyList()
         loaded = false
         statsLoaded = false
-        _state.value = ExplorerUiState(currentPath = gateway.rootPath)
+        // Keep the user's saved view preferences across a permission reset.
+        _state.value = ExplorerUiState(
+            currentPath = gateway.rootPath,
+            sortKey = _state.value.sortKey,
+            showHidden = _state.value.showHidden,
+        )
     }
 
     override fun onCleared() {
         scanToken?.cancel()
         super.onCleared()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "explorer_prefs"
+        const val KEY_SORT_KEY = "sort_key"
+        const val KEY_SHOW_HIDDEN = "show_hidden"
     }
 }

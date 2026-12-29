@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +49,7 @@ import com.offline.filemanager.ui.components.displayPath
 import com.offline.filemanager.ui.components.formatDate
 import com.offline.filemanager.ui.components.formatSize
 import com.offline.filemanager.ui.components.parentPath
+import com.offline.filemanager.ui.theme.Accent
 import com.offline.filemanager.ui.theme.Danger
 import com.offline.filemanager.ui.theme.Hairline
 import com.offline.filemanager.ui.theme.TextSecondary
@@ -309,10 +311,13 @@ fun DeleteConfirmDialog(
                     }
                 },
                 enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = Danger,
+                    disabledContentColor = Danger.copy(alpha = 0.38f),
+                ),
             ) {
                 Text(
                     text = if (busy) "Deleting…" else "Delete permanently",
-                    color = Danger,
                 )
             }
         },
@@ -452,7 +457,7 @@ fun DestinationPickerDialog(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = TextSecondary,
+                            color = Accent,
                         )
                     }
                 }

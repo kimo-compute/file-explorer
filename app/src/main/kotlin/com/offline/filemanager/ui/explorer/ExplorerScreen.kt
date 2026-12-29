@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +57,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -198,7 +200,17 @@ fun ExplorerScreen(
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = SurfaceRaised,
+                        contentColor = TextPrimary,
+                        actionColor = Accent,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
+            },
             topBar = {
                 if (state.currentPath == rootPath) {
                     RootLargeHeader(
@@ -227,7 +239,7 @@ fun ExplorerScreen(
                     state.isLoading && state.entries.isEmpty() -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             androidx.compose.material3.CircularProgressIndicator(
-                                color = TextSecondary,
+                                color = Accent,
                                 strokeWidth = 2.dp,
                             )
                         }
@@ -273,7 +285,7 @@ fun ExplorerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter),
-                        color = TextPrimary,
+                        color = Accent,
                         trackColor = Color.Transparent,
                     )
                 }
@@ -618,7 +630,10 @@ private fun SortMenuButton(
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
     Box {
-        TextButton(onClick = { sortMenuExpanded = true }) {
+        TextButton(
+            onClick = { sortMenuExpanded = true },
+            colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary),
+        ) {
             Text(
                 text = sortShortLabel(state.sortKey),
                 style = MaterialTheme.typography.labelSmall,

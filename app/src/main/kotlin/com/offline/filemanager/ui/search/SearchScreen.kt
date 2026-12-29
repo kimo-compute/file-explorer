@@ -57,6 +57,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.offline.filemanager.ui.components.FileTypeIcon
 import com.offline.filemanager.ui.components.displayPath
+import com.offline.filemanager.ui.theme.Accent
 import com.offline.filemanager.ui.theme.Hairline
 import com.offline.filemanager.ui.theme.TextPrimary
 import com.offline.filemanager.ui.theme.TextSecondary
@@ -200,7 +201,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter),
-                    color = TextPrimary,
+                    color = Accent,
                     trackColor = Color.Transparent,
                 )
             }
