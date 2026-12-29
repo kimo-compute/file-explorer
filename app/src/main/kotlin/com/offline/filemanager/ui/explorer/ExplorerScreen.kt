@@ -73,6 +73,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -379,9 +380,13 @@ fun ExplorerScreen(
                                     },
                                     onSwipeLeft = {
                                         expanded = false
-                                        if (selectionActive && entrySelected) {
+                                        if (selectionActive) {
+                                            // In selection mode a swipe anywhere opens the batch
+                                            // sheet for every selected item, not the swiped row.
+                                            sheetEntry = null
                                             batchSheetVisible = true
                                         } else {
+                                            batchSheetVisible = false
                                             sheetEntry = entry
                                         }
                                     },
@@ -1020,6 +1025,7 @@ private fun EntryRow(
 ) {
     var targetOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val swipeOffset by animateFloatAsState(
         targetValue = targetOffset,
         animationSpec = if (dragging) snap() else spring(dampingRatio = 0.85f, stiffness = 700f),
@@ -1058,10 +1064,11 @@ private fun EntryRow(
                 )
                 .combinedClickable(onClick = onClick, onLongClick = onLongPress)
                 .pointerInput(entry.path) {
-                    // Swipe starts in the right half of the row (50%..100%).
-                    // Vertical scrolling is untouched because the detector
-                    // only claims gestures after horizontal touch slop.
-                    val zoneStart = 0.50f
+                    // Swipe can start from most of the row (10%..100%), leaving
+                    // the left edge free for the system back gesture. Vertical
+                    // scrolling is untouched because the detector only claims
+                    // gestures after horizontal touch slop.
+                    val zoneStart = 0.10f
                     val maxReveal = 96.dp.toPx()
                     val triggerDistance = 48.dp.toPx()
                     detectHorizontalDragGestures(
@@ -1070,7 +1077,7 @@ private fun EntryRow(
                         },
                         onDragEnd = {
                             if (dragging && -targetOffset >= triggerDistance) {
-                                onSwipeLeft()
+                                currentOnSwipeLeft()
                             }
                             dragging = false
                             targetOffset = 0f
