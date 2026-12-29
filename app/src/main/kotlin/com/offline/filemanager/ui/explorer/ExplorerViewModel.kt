@@ -22,6 +22,9 @@ import uniffi.rust_core.ArchiveCompression
 import uniffi.rust_core.ArchiveEntry
 import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ChecksumAlgorithm
+import uniffi.rust_core.ChecksumResult
+import uniffi.rust_core.ChecksumVerification
 import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.FileEntry
 import uniffi.rust_core.OperationProgress
@@ -343,6 +346,49 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
                     gateway.findArchiveConflicts(archivePath, destDir)
                 }
                 onResult(conflicts, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onResult(null, userMessage(e))
+            }
+        }
+    }
+
+    fun computeChecksum(
+        entry: FileEntry,
+        algorithm: ChecksumAlgorithm,
+        token: CancellationToken,
+        progress: OperationProgress,
+        onResult: (ChecksumResult?, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    gateway.computeChecksum(entry.path, algorithm, token, progress)
+                }
+                onResult(result, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onResult(null, userMessage(e))
+            }
+        }
+    }
+
+    fun verifyChecksum(
+        entry: FileEntry,
+        algorithm: ChecksumAlgorithm,
+        expected: String,
+        token: CancellationToken,
+        progress: OperationProgress,
+        onResult: (ChecksumVerification?, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    gateway.verifyChecksum(entry.path, algorithm, expected, token, progress)
+                }
+                onResult(result, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

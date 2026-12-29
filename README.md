@@ -180,6 +180,11 @@ cargo run --bin uniffi-bindgen -- generate \
   and reports partial failures by item.
 - Delete always asks for explicit confirmation and is permanent — there is no
   recycle bin. Batch delete shows the selected count and lists any failed items.
+- Individual files expose **Checksum**: generate a SHA-256 (default) or BLAKE3
+  hash with progress and cancellation, or verify against a supplied 64-character
+  hexadecimal hash. Hashing is streaming in the Rust core, never loads whole
+  files into memory, runs only after explicit confirmation, and rejects files
+  that change while being hashed.
 - Search scans shared storage on demand and ranks filename matches with Nucleo.
   Selecting a folder navigates into it; selecting a file opens its containing
   folder and highlights the file.

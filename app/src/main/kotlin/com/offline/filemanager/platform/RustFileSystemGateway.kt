@@ -4,6 +4,9 @@ import uniffi.rust_core.ArchiveCompression
 import uniffi.rust_core.ArchiveEntry
 import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ChecksumAlgorithm
+import uniffi.rust_core.ChecksumResult
+import uniffi.rust_core.ChecksumVerification
 import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.CoreCache
 import uniffi.rust_core.ExtractionReport
@@ -11,6 +14,7 @@ import uniffi.rust_core.FileEntry
 import uniffi.rust_core.OperationProgress
 import uniffi.rust_core.SearchIndex
 import uniffi.rust_core.SortKey
+import uniffi.rust_core.computeChecksum as rustComputeChecksum
 import uniffi.rust_core.copyPath as rustCopyPath
 import uniffi.rust_core.createArchive as rustCreateArchive
 import uniffi.rust_core.detectArchiveFormat as rustDetectArchiveFormat
@@ -26,6 +30,7 @@ import uniffi.rust_core.renameEntry as rustRenameEntry
 import uniffi.rust_core.scanDirectory as rustScanDirectory
 import uniffi.rust_core.sortEntries as rustSortEntries
 import uniffi.rust_core.validateFilename as rustValidateFilename
+import uniffi.rust_core.verifyChecksum as rustVerifyChecksum
 
 /**
  * Direct-filesystem implementation backed by the Rust core.
@@ -114,6 +119,21 @@ class RustFileSystemGateway(override val rootPath: String) : FileSystemGateway {
 
     override fun findArchiveConflicts(archivePath: String, destDir: String): List<String> =
         rustFindArchiveConflicts(archivePath, destDir)
+
+    override fun computeChecksum(
+        path: String,
+        algorithm: ChecksumAlgorithm,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ChecksumResult = rustComputeChecksum(path, algorithm, token, progress)
+
+    override fun verifyChecksum(
+        path: String,
+        algorithm: ChecksumAlgorithm,
+        expected: String,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ChecksumVerification = rustVerifyChecksum(path, algorithm, expected, token, progress)
 
     private companion object {
         const val MAX_SEARCH_ENTRIES = 20_000u

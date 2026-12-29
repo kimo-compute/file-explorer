@@ -4,6 +4,9 @@ import uniffi.rust_core.ArchiveCompression
 import uniffi.rust_core.ArchiveEntry
 import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ChecksumAlgorithm
+import uniffi.rust_core.ChecksumResult
+import uniffi.rust_core.ChecksumVerification
 import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.ExtractionReport
 import uniffi.rust_core.FileEntry
@@ -76,4 +79,20 @@ interface FileSystemGateway {
     ): ExtractionReport
 
     fun findArchiveConflicts(archivePath: String, destDir: String): List<String>
+
+    // Checksum operations (blocking; call from IO dispatcher).
+    fun computeChecksum(
+        path: String,
+        algorithm: ChecksumAlgorithm,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ChecksumResult
+
+    fun verifyChecksum(
+        path: String,
+        algorithm: ChecksumAlgorithm,
+        expected: String,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ChecksumVerification
 }

@@ -13,6 +13,7 @@ uniffi::setup_scaffolding!("rust_core");
 
 pub mod archive;
 pub mod cancellation;
+pub mod checksum;
 pub mod entry;
 pub mod errors;
 pub mod file_types;
@@ -206,4 +207,27 @@ pub fn extract_archive_entries(
 #[uniffi::export]
 pub fn find_archive_conflicts(archive_path: &str, dest_dir: &str) -> Result<Vec<String>> {
     archive::extract::find_conflicts(archive_path, dest_dir)
+}
+
+/// Compute the SHA-256 or BLAKE3 checksum of a single regular file.
+#[uniffi::export]
+pub fn compute_checksum(
+    path: String,
+    algorithm: checksum::ChecksumAlgorithm,
+    token: Arc<CancellationToken>,
+    progress: Arc<archive::OperationProgress>,
+) -> Result<checksum::ChecksumResult> {
+    checksum::compute(&path, algorithm, &token, &progress)
+}
+
+/// Verify a single regular file against an expected SHA-256 or BLAKE3 hash.
+#[uniffi::export]
+pub fn verify_checksum(
+    path: String,
+    algorithm: checksum::ChecksumAlgorithm,
+    expected: String,
+    token: Arc<CancellationToken>,
+    progress: Arc<archive::OperationProgress>,
+) -> Result<checksum::ChecksumVerification> {
+    checksum::verify(&path, algorithm, &expected, &token, &progress)
 }

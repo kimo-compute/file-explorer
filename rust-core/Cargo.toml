@@ -17,6 +17,8 @@ tar = "0.4.47"
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 unrar-rs = { version = "0.16.16", default-features = false, features = ["crypto-rust"] }
 libc = "0.2"
+sha2 = "0.11"
+blake3 = "1"
 
 [dev-dependencies]
 crc32fast = "1.5"

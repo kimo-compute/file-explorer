@@ -24,6 +24,15 @@ pub enum RustCoreError {
     #[error("path is not a directory: {0}")]
     NotADirectory(String),
 
+    #[error("not a file: {0}")]
+    NotAFile(String),
+
+    #[error("invalid checksum: {0}")]
+    InvalidChecksum(String),
+
+    #[error("file changed while hashing: {0}")]
+    FileChanged(String),
+
     #[error("storage limit reached")]
     LimitReached,
 

@@ -170,6 +170,7 @@ fun ExplorerScreen(
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
     var propertiesTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var checksumTarget by remember { mutableStateOf<FileEntry?>(null) }
     var transferRequest by remember { mutableStateOf<TransferRequest?>(null) }
     var batchSheetVisible by remember { mutableStateOf(false) }
     var archiveCreateTargets by remember { mutableStateOf<List<FileEntry>?>(null) }
@@ -274,6 +275,7 @@ fun ExplorerScreen(
         enabled = state.operation != null || expanded || sheetEntry != null ||
             batchSheetVisible || createSheetVisible || createKind != null ||
             renameTarget != null || deleteTarget != null || propertiesTarget != null ||
+            checksumTarget != null ||
             transferRequest != null || archiveCreateTargets != null ||
             batchDeleteTargets != null || batchMoveTargets != null ||
             extractDestinationPath != null || pendingExtract != null ||
@@ -289,6 +291,7 @@ fun ExplorerScreen(
             renameTarget != null -> renameTarget = null
             deleteTarget != null -> deleteTarget = null
             propertiesTarget != null -> propertiesTarget = null
+            checksumTarget != null -> checksumTarget = null
             transferRequest != null -> transferRequest = null
             archiveCreateTargets != null -> archiveCreateTargets = null
             batchDeleteTargets != null -> batchDeleteTargets = null
@@ -561,6 +564,11 @@ fun ExplorerScreen(
                             archiveCreateTargets = listOf(entry)
                         }
 
+                        ActionCapability.CHECKSUM -> {
+                            sheetEntry = null
+                            checksumTarget = entry
+                        }
+
                         ActionCapability.PROPERTIES -> {
                             sheetEntry = null
                             propertiesTarget = entry
@@ -641,6 +649,19 @@ fun ExplorerScreen(
                 entry = entry,
                 rootPath = rootPath,
                 onDismiss = { propertiesTarget = null },
+            )
+        }
+
+        checksumTarget?.let { entry ->
+            ChecksumSheet(
+                entry = entry,
+                onDismiss = { checksumTarget = null },
+                onGenerate = { algorithm, token, progress, callback ->
+                    viewModel.computeChecksum(entry, algorithm, token, progress, callback)
+                },
+                onVerify = { algorithm, expected, token, progress, callback ->
+                    viewModel.verifyChecksum(entry, algorithm, expected, token, progress, callback)
+                },
             )
         }
 

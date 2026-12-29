@@ -13,6 +13,7 @@ enum class ActionCapability {
     COPY,
     MOVE,
     COMPRESS,
+    CHECKSUM,
     PROPERTIES,
     DELETE,
     BROWSE_ARCHIVE,
@@ -48,5 +49,8 @@ fun actionsFor(entry: FileEntry): List<ContextAction> = buildList {
     add(ContextAction(ActionCapability.COPY, "Copy"))
     add(ContextAction(ActionCapability.MOVE, "Move"))
     add(ContextAction(ActionCapability.COMPRESS, "Compress"))
+    if (!entry.isDir) {
+        add(ContextAction(ActionCapability.CHECKSUM, "Checksum"))
+    }
     add(ContextAction(ActionCapability.PROPERTIES, "Properties"))
 }
