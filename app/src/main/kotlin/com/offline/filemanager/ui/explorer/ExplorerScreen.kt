@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,8 +90,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.offline.filemanager.platform.FileOpener
-import com.offline.filemanager.ui.components.FileTypeIcon
+import com.offline.filemanager.ui.components.FileThumbnail
+import com.offline.filemanager.ui.components.ThumbnailLoader
 import com.offline.filemanager.ui.components.displayPath
 import com.offline.filemanager.ui.components.folderName
 import com.offline.filemanager.ui.components.formatGigabytes
@@ -124,6 +129,18 @@ fun ExplorerScreen(
     val state by viewModel.state.collectAsState()
     val rootPath = viewModel.rootPath
     val context = LocalContext.current
+    val thumbnailLoader = remember(context) { ThumbnailLoader(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(thumbnailLoader) {
+        onDispose { thumbnailLoader.close() }
+    }
+    DisposableEffect(lifecycleOwner, thumbnailLoader) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) thumbnailLoader.clearCache()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -155,6 +172,7 @@ fun ExplorerScreen(
     LaunchedEffect(Unit) { viewModel.start() }
 
     LaunchedEffect(state.currentPath) {
+        thumbnailLoader.onFolderChanged(state.currentPath)
         scrollBehavior.state.heightOffset = 0f
         if (state.highlightedPath == null) {
             listState.scrollToItem(0)
@@ -361,6 +379,7 @@ fun ExplorerScreen(
                                 val entrySelected = entry.path in selected
                                 EntryRow(
                                     entry = entry,
+                                    thumbnailLoader = thumbnailLoader,
                                     highlighted = entry.path == state.highlightedPath,
                                     selected = entrySelected,
                                     onClick = {
@@ -1017,6 +1036,7 @@ private fun SortMenuButton(
 @Composable
 private fun EntryRow(
     entry: FileEntry,
+    thumbnailLoader: ThumbnailLoader,
     highlighted: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1099,9 +1119,9 @@ private fun EntryRow(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FileTypeIcon(
-                category = entry.category,
-                modifier = Modifier.size(28.dp),
+            FileThumbnail(
+                entry = entry,
+                loader = thumbnailLoader,
                 tint = if (entry.isDir) TextPrimary else TextSecondary,
             )
             Spacer(Modifier.width(14.dp))

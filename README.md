@@ -46,7 +46,7 @@ app/src/main/kotlin/com/offline/filemanager/
 └── ui/
     ├── explorer/                explorer screen, ViewModel, action sheet, dialogs
     ├── search/                  fuzzy search screen + ViewModel
-    ├── components/              file-type icons, formatting
+    ├── components/              file-type icons, thumbnails, formatting
     └── theme/                   black/white/grey Material 3 theme
 
 rust-core/src/
@@ -78,6 +78,12 @@ rust-core/src/
 - Nucleo's matcher is reused; queries are debounced (140 ms) and stale searches
   are cancelled through Rust cancellation tokens.
 - Compose `LazyColumn` uses stable path keys; rows are rendered lazily.
+- Image thumbnails and APK icons are generated lazily only for composed rows.
+  Images use `ThumbnailUtils` with cancellation signals on a 2-slot IO
+  dispatcher; APK icons use `PackageManager` on a separate 1-slot dispatcher.
+  Bitmaps live only in a 3 MB in-memory LRU cache keyed by path/mtime/size
+  (no disk or database cache) and are cleared on folder change, screen
+  disposal, backgrounding, and memory-pressure callbacks.
 - Archive operations stream with 64 KB buffers, never load whole archives into
   RAM, enforce entry-count/size/storage limits, stage files as temp siblings,
   and check the cooperative cancellation token between chunks. ZIP defaults to
@@ -146,11 +152,15 @@ cargo run --bin uniffi-bindgen -- generate \
   becomes a compact selection bar with **Select all / Deselect all**, the
   selected count, and a close button. Tap items to toggle them; Back or close
   exits selection mode.
-- **Swipe left** (starting in the right half of a row) opens the individual
-  contextual sheet. In selection mode, swiping left on a selected row opens the
-  batch sheet (Compress / Move / Delete); swiping an unselected row never runs
-  batch actions. Swipe right does nothing. Long-press and swipe are independent
+- **Swipe left** (starting anywhere except the small left system-gesture
+  edge) opens the individual contextual sheet. In selection mode, swiping left
+  on any row opens the batch sheet (Compress / Move / Delete) for all selected
+  items. Swipe right does nothing. Long-press and swipe are independent
   gestures and do not trigger each other.
+- Images show small square previews and `.apk` files show their launcher icon
+  when available; all other files keep the monochrome file-type glyph. Rows
+  render immediately with the generic icon and swap in thumbnails
+  asynchronously without changing row height.
 - **Compress** works on one folder/file or multiple selected items. ZIP (default,
   Fast level 1), TAR (uncompressed) and TAR.GZ are supported, created in the
   current directory with progress and Cancel.
