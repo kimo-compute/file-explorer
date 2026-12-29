@@ -28,8 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.offline.filemanager.ui.components.FileNameText
 import com.offline.filemanager.ui.components.FileTypeIcon
 import com.offline.filemanager.ui.components.categoryLabel
 import com.offline.filemanager.ui.theme.Danger
@@ -77,11 +77,11 @@ fun ContextActionSheet(
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = entry.name,
+                    FileNameText(
+                        name = entry.name,
+                        category = entry.category,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = if (entry.isDir) "Folder" else categoryLabel(entry.category),

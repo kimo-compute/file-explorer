@@ -163,6 +163,12 @@ cargo run --bin uniffi-bindgen -- generate \
   when available; all other files keep the monochrome file-type glyph. Rows
   render immediately with the generic icon and swap in thumbnails
   asynchronously without changing row height.
+- Long filenames use extension-preserving middle truncation: the stem keeps its
+  beginning and middle ellipsis, while recognized extensions (including
+  compound ones like `.tar.gz`, `.tar.bz2`, `.tar.xz`) render as a separate,
+  non-shrinking subtle label so the file format stays visible on narrow
+  screens. Hidden files such as `.env` and files without extensions remain
+  intact.
 - **Compress** works on one folder/file or multiple selected items. ZIP (default,
   Fast level 1), TAR (uncompressed) and TAR.GZ are supported, created in the
   current directory with progress and Cancel.

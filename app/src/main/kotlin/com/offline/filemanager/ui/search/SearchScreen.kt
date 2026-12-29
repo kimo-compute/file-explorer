@@ -55,8 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.offline.filemanager.ui.components.FileNameText
 import com.offline.filemanager.ui.components.FileTypeIcon
 import com.offline.filemanager.ui.components.displayPath
+import com.offline.filemanager.ui.components.splitFileName
 import com.offline.filemanager.ui.theme.Accent
 import com.offline.filemanager.ui.theme.Hairline
 import com.offline.filemanager.ui.theme.TextPrimary
@@ -306,12 +308,26 @@ private fun SearchResultRow(
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = highlightedName(hit.name, hit.matchIndices),
+            val parts = remember(hit.name, hit.category) {
+                splitFileName(hit.name, hit.category)
+            }
+            val stem = remember(parts, hit.matchIndices) {
+                highlightedName(parts.stem, hit.matchIndices)
+            }
+            val extension = remember(parts, hit.matchIndices) {
+                parts.extension?.let {
+                    highlightedName(
+                        name = it,
+                        matchIndices = hit.matchIndices,
+                        baseByteOffset = parts.stemUtf8Length,
+                    )
+                }
+            }
+            FileNameText(
+                stem = stem,
+                extension = extension,
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
@@ -329,9 +345,13 @@ private fun SearchResultRow(
  * Rust returns UTF-8 byte offsets for matched characters. Compose needs
  * UTF-16 string indices, so walk code points and track byte lengths.
  */
-private fun highlightedName(name: String, matchIndices: List<UInt>): AnnotatedString {
+private fun highlightedName(
+    name: String,
+    matchIndices: List<UInt>,
+    baseByteOffset: Int = 0,
+): AnnotatedString {
     if (matchIndices.isEmpty()) return AnnotatedString(name)
-    val matchedBytes = matchIndices.mapTo(HashSet()) { it.toInt() }
+    val matchedBytes = matchIndices.mapTo(HashSet()) { it.toInt() - baseByteOffset }
     val builder = AnnotatedString.Builder()
     var charIndex = 0
     var byteOffset = 0

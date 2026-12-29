@@ -98,6 +98,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.offline.filemanager.platform.FileOpener
+import com.offline.filemanager.ui.components.FileNameText
 import com.offline.filemanager.ui.components.FileThumbnail
 import com.offline.filemanager.ui.components.ThumbnailLoader
 import com.offline.filemanager.ui.components.displayPath
@@ -1187,12 +1188,11 @@ private fun EntryRow(
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = entry.name,
+                FileNameText(
+                    name = entry.name,
+                    category = entry.category,
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
