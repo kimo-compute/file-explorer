@@ -153,10 +153,12 @@ cargo run --bin uniffi-bindgen -- generate \
   selected count, and a close button. Tap items to toggle them; Back or close
   exits selection mode.
 - **Swipe left** (starting anywhere except the small left system-gesture
-  edge) opens the individual contextual sheet. In selection mode, swiping left
-  on any row opens the batch sheet (Compress / Move / Delete) for all selected
-  items. Swipe right does nothing. Long-press and swipe are independent
-  gestures and do not trigger each other.
+  edge, and travelling at least 72 dp) opens the individual contextual sheet.
+  Horizontal/vertical axis arbitration ensures vertical scrolling always goes
+  to the list; diagonal gestures are won by their dominant axis, and rightward
+  swipes do nothing. In selection mode, swiping left on any row opens the
+  batch sheet (Compress / Move / Delete) for all selected items. Long-press
+  and swipe are independent gestures and do not trigger each other.
 - Images show small square previews and `.apk` files show their launcher icon
   when available; all other files keep the monochrome file-type glyph. Rows
   render immediately with the generic icon and swap in thumbnails

@@ -13,8 +13,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,6 +88,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -109,6 +113,7 @@ import com.offline.filemanager.ui.theme.SurfaceRaised
 import com.offline.filemanager.ui.theme.TextPrimary
 import com.offline.filemanager.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import uniffi.rust_core.ArchiveEntry
 import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.FileEntry
@@ -119,6 +124,15 @@ private data class PendingExtract(
     val destDir: String,
     val conflicts: List<String>,
 )
+
+/** Mutually exclusive row gesture states used for axis arbitration. */
+private enum class RowGestureState {
+    Idle,
+    HorizontalDrag,
+    VerticalScroll,
+    LongPress,
+    Ignored,
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1044,7 +1058,8 @@ private fun EntryRow(
     onSwipeLeft: () -> Unit,
 ) {
     var targetOffset by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
+    var gestureState by remember { mutableStateOf(RowGestureState.Idle) }
+    val dragging = gestureState == RowGestureState.HorizontalDrag
     val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val swipeOffset by animateFloatAsState(
         targetValue = targetOffset,
@@ -1082,39 +1097,85 @@ private fun EntryRow(
                         else -> MaterialTheme.colorScheme.background
                     },
                 )
-                .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        if (gestureState != RowGestureState.HorizontalDrag) {
+                            gestureState = RowGestureState.LongPress
+                            onLongPress()
+                        }
+                    },
+                )
                 .pointerInput(entry.path) {
                     // Swipe can start from most of the row (10%..100%), leaving
-                    // the left edge free for the system back gesture. Vertical
-                    // scrolling is untouched because the detector only claims
-                    // gestures after horizontal touch slop.
+                    // the left edge free for the system back gesture.
                     val zoneStart = 0.10f
                     val maxReveal = 96.dp.toPx()
-                    val triggerDistance = 48.dp.toPx()
-                    detectHorizontalDragGestures(
-                        onDragStart = { start ->
-                            dragging = start.x >= size.width * zoneStart
-                        },
-                        onDragEnd = {
-                            if (dragging && -targetOffset >= triggerDistance) {
-                                currentOnSwipeLeft()
+                    val triggerDistance = 72.dp.toPx()
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        gestureState = RowGestureState.Idle
+                        targetOffset = 0f
+                        if (down.position.x < size.width * zoneStart) {
+                            return@awaitEachGesture
+                        }
+
+                        var totalHorizontal = 0f
+                        var rejected = false
+                        val drag = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                            if (rejected) return@awaitTouchSlopOrCancellation
+
+                            val total = change.position - down.position
+                            val horizontalDominant = abs(total.x) > abs(total.y)
+                            val leftward = total.x < 0f
+                            val longPressActive =
+                                gestureState == RowGestureState.LongPress
+
+                            if (!horizontalDominant) {
+                                // Vertical scroll wins; never consume its events.
+                                gestureState = RowGestureState.VerticalScroll
+                                rejected = true
+                                return@awaitTouchSlopOrCancellation
                             }
-                            dragging = false
+                            if (!leftward || longPressActive) {
+                                // Rightward swipes and post-long-press drags do nothing.
+                                gestureState = RowGestureState.Ignored
+                                rejected = true
+                                return@awaitTouchSlopOrCancellation
+                            }
+
+                            // Horizontal left is dominant: claim the gesture from
+                            // LazyColumn and clickable long-press handling.
+                            totalHorizontal = total.x
+                            targetOffset = total.x.coerceIn(-maxReveal, 0f)
+                            gestureState = RowGestureState.HorizontalDrag
+                            change.consume()
+                        } ?: run {
+                            gestureState = RowGestureState.Idle
                             targetOffset = 0f
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            targetOffset = 0f
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            if (!dragging) return@detectHorizontalDragGestures
-                            if (dragAmount < 0f || targetOffset < 0f) {
-                                targetOffset = (targetOffset + dragAmount)
+                            return@awaitEachGesture
+                        }
+
+                        val completed = horizontalDrag(drag.id) { change ->
+                            val dx = change.positionChange().x
+                            totalHorizontal += dx
+                            if (dx < 0f || targetOffset < 0f) {
+                                targetOffset = (targetOffset + dx)
                                     .coerceIn(-maxReveal, 0f)
-                                change.consume()
                             }
-                        },
-                    )
+                            change.consume()
+                        }
+
+                        val accepted = completed &&
+                            totalHorizontal <= -triggerDistance &&
+                            gestureState == RowGestureState.HorizontalDrag
+                        gestureState = RowGestureState.Idle
+                        targetOffset = 0f
+                        if (accepted) {
+                            currentOnSwipeLeft()
+                        }
+                    }
                 }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
