@@ -27,6 +27,15 @@ pub enum RustCoreError {
     #[error("storage limit reached")]
     LimitReached,
 
+    #[error("archive error: {0}")]
+    Archive(String),
+
+    #[error("password protected archive: {0}")]
+    PasswordProtected(String),
+
+    #[error("unsafe archive entry: {0}")]
+    UnsafeArchive(String),
+
     #[error("{0}")]
     Io(String),
 }

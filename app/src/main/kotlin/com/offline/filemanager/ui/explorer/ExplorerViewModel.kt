@@ -18,11 +18,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.rust_core.ArchiveCompression
+import uniffi.rust_core.ArchiveEntry
+import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.FileEntry
+import uniffi.rust_core.OperationProgress
 import uniffi.rust_core.RustCoreException
 import uniffi.rust_core.SearchHit
 import uniffi.rust_core.SortKey
+
+data class OperationState(
+    val title: String,
+    val destination: String? = null,
+    val progress: OperationProgress? = null,
+    val token: CancellationToken = CancellationToken(),
+    val processed: Int = 0,
+    val total: Int = 0,
+)
 
 data class ExplorerUiState(
     val currentPath: String = "",
@@ -35,6 +49,10 @@ data class ExplorerUiState(
     val highlightedPath: String? = null,
     val operationInProgress: String? = null,
     val storageStats: StorageStats? = null,
+    val selectedPaths: Set<String> = emptySet(),
+    val operation: OperationState? = null,
+    val notice: String? = null,
+    val failureReport: String? = null,
 )
 
 /**
@@ -159,6 +177,326 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         return gateway.sortEntries(visible, sortKey, dirsFirst = true)
     }
 
+    fun enterSelection(path: String) {
+        _state.update { state ->
+            if (state.selectedPaths.isEmpty()) state.copy(selectedPaths = setOf(path)) else state
+        }
+    }
+
+    fun toggleSelection(path: String) {
+        _state.update { state ->
+            val next = state.selectedPaths.toMutableSet()
+            if (!next.add(path)) next.remove(path)
+            state.copy(selectedPaths = next)
+        }
+    }
+
+    fun toggleSelectAll() {
+        _state.update { state ->
+            val all = state.entries.map { it.path }.toSet()
+            val next = if (all.isNotEmpty() && state.selectedPaths.containsAll(all)) {
+                emptySet()
+            } else {
+                all
+            }
+            state.copy(selectedPaths = next)
+        }
+    }
+
+    fun clearSelection() {
+        _state.update { it.copy(selectedPaths = emptySet()) }
+    }
+
+    fun clearNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+
+    fun dismissFailureReport() {
+        _state.update { it.copy(failureReport = null) }
+    }
+
+    fun cancelOperation() {
+        _state.value.operation?.token?.cancel()
+    }
+
+    fun createArchive(
+        sources: List<FileEntry>,
+        archiveName: String,
+        format: ArchiveFormat,
+        compression: ArchiveCompression,
+    ) {
+        if (sources.isEmpty()) return
+        val name = archiveName.trim()
+        if (name.isEmpty()) {
+            _state.update { it.copy(notice = "Enter an archive name") }
+            return
+        }
+        val directory = _state.value.currentPath
+        val output = "${directory.trimEnd('/')}/$name"
+        val token = CancellationToken()
+        val progress = OperationProgress()
+        _state.update {
+            it.copy(
+                selectedPaths = emptySet(),
+                operation = OperationState(
+                    title = "Creating $name",
+                    destination = directory,
+                    progress = progress,
+                    token = token,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val error = try {
+                withContext(Dispatchers.IO) {
+                    gateway.createArchive(
+                        output,
+                        sources.map { it.path },
+                        format,
+                        compression,
+                        token,
+                        progress,
+                    )
+                }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                userMessage(e)
+            }
+            withContext(Dispatchers.IO) {
+                gateway.cacheInvalidate(directory)
+                gateway.invalidateSearch()
+            }
+            _state.update {
+                it.copy(
+                    operation = null,
+                    notice = if (error == null) "Created $name" else error,
+                )
+            }
+            refresh()
+        }
+    }
+
+    fun extractArchive(
+        archivePath: String,
+        destDir: String,
+        policy: ConflictPolicy,
+        password: String? = null,
+    ) {
+        val name = archivePath.substringAfterLast('/')
+        val token = CancellationToken()
+        val progress = OperationProgress()
+        _state.update {
+            it.copy(
+                operation = OperationState(
+                    title = "Extracting $name",
+                    destination = destDir,
+                    progress = progress,
+                    token = token,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val result = try {
+                Result.success(
+                    withContext(Dispatchers.IO) {
+                        gateway.extractArchive(archivePath, destDir, policy, password, token, progress)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Result.failure(e)
+            }
+            withContext(Dispatchers.IO) {
+                gateway.cacheInvalidate(destDir)
+                gateway.invalidateSearch()
+            }
+            result.fold(
+                onSuccess = { report ->
+                    val parts = mutableListOf("Extracted ${report.extracted} file(s)")
+                    if (report.skipped > 0uL) parts += "${report.skipped} skipped"
+                    if (report.renamed > 0uL) parts += "${report.renamed} renamed"
+                    _state.update {
+                        it.copy(operation = null, notice = parts.joinToString(" · "))
+                    }
+                },
+                onFailure = { e ->
+                    _state.update {
+                        it.copy(operation = null, notice = userMessage(e))
+                    }
+                },
+            )
+            refresh()
+        }
+    }
+
+    fun findArchiveConflicts(
+        archivePath: String,
+        destDir: String,
+        onResult: (List<String>?, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val conflicts = withContext(Dispatchers.IO) {
+                    gateway.findArchiveConflicts(archivePath, destDir)
+                }
+                onResult(conflicts, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onResult(null, userMessage(e))
+            }
+        }
+    }
+
+    fun listArchiveEntries(
+        archivePath: String,
+        onResult: (List<ArchiveEntry>?, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val entries = withContext(Dispatchers.IO) {
+                    gateway.listArchiveEntries(archivePath, CancellationToken())
+                }
+                onResult(entries, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onResult(null, userMessage(e))
+            }
+        }
+    }
+
+    fun deleteEntries(entries: List<FileEntry>) {
+        if (entries.isEmpty()) return
+        val token = CancellationToken()
+        _state.update {
+            it.copy(
+                selectedPaths = emptySet(),
+                operation = OperationState(
+                    title = "Deleting ${entries.size} item(s)",
+                    token = token,
+                    total = entries.size,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val failures = mutableListOf<String>()
+            var attempted = 0
+            var processed = 0
+            for (entry in entries) {
+                if (token.isCancelled()) break
+                attempted++
+                try {
+                    withContext(Dispatchers.IO) {
+                        gateway.deletePath(entry.path, entry.isDir, token)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (e is RustCoreException.Cancelled) {
+                        attempted--
+                        break
+                    }
+                    failures += "${entry.name}: ${userMessage(e)}"
+                }
+                withContext(Dispatchers.IO) {
+                    gateway.cacheInvalidate(parentPath(entry.path))
+                    gateway.cacheInvalidate(entry.path)
+                }
+                processed++
+                _state.update {
+                    it.copy(operation = it.operation?.copy(processed = processed))
+                }
+            }
+            withContext(Dispatchers.IO) { gateway.invalidateSearch() }
+            val cancelled = token.isCancelled()
+            val succeeded = attempted - failures.size
+            val notice = when {
+                cancelled -> if (succeeded > 0) "Stopped after deleting $succeeded item(s)" else "Operation cancelled"
+                failures.isEmpty() -> "Deleted ${entries.size} item(s)"
+                else -> "Deleted $succeeded of ${entries.size} items"
+            }
+            _state.update {
+                it.copy(
+                    operation = null,
+                    notice = notice,
+                    failureReport = if (failures.isEmpty()) null else failures.joinToString("\n"),
+                )
+            }
+            refresh()
+        }
+    }
+
+    fun moveEntries(entries: List<FileEntry>, destParent: String) {
+        if (entries.isEmpty()) return
+        val token = CancellationToken()
+        _state.update {
+            it.copy(
+                selectedPaths = emptySet(),
+                operation = OperationState(
+                    title = "Moving ${entries.size} item(s)",
+                    destination = destParent,
+                    token = token,
+                    total = entries.size,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val failures = mutableListOf<String>()
+            var attempted = 0
+            var processed = 0
+            val sourceParents = entries.map { parentPath(it.path) }.toMutableSet()
+            for (entry in entries) {
+                if (token.isCancelled()) break
+                attempted++
+                try {
+                    withContext(Dispatchers.IO) {
+                        gateway.movePath(entry.path, destParent, token)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (e is RustCoreException.Cancelled) {
+                        attempted--
+                        break
+                    }
+                    failures += "${entry.name}: ${userMessage(e)}"
+                }
+                withContext(Dispatchers.IO) {
+                    gateway.cacheInvalidate(parentPath(entry.path))
+                    gateway.cacheInvalidate(entry.path)
+                }
+                processed++
+                _state.update {
+                    it.copy(operation = it.operation?.copy(processed = processed))
+                }
+            }
+            withContext(Dispatchers.IO) {
+                sourceParents.forEach { gateway.cacheInvalidate(it) }
+                gateway.cacheInvalidate(destParent)
+                gateway.invalidateSearch()
+            }
+            val cancelled = token.isCancelled()
+            val succeeded = attempted - failures.size
+            val notice = when {
+                cancelled -> if (succeeded > 0) "Stopped after moving $succeeded item(s)" else "Operation cancelled"
+                failures.isEmpty() -> "Moved ${entries.size} item(s)"
+                else -> "Moved $succeeded of ${entries.size} items"
+            }
+            _state.update {
+                it.copy(
+                    operation = null,
+                    notice = notice,
+                    failureReport = if (failures.isEmpty()) null else failures.joinToString("\n"),
+                )
+            }
+            refresh()
+        }
+    }
+
     private fun loadDirectory(path: String, highlightPath: String? = null) {
         scanJob?.cancel()
         scanToken?.cancel()
@@ -175,6 +513,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
                 isRefreshing = false,
                 error = null,
                 highlightedPath = highlightPath,
+                selectedPaths = if (it.currentPath == path) it.selectedPaths else emptySet(),
             )
         }
 
@@ -397,6 +736,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         loaded = false
         statsLoaded = false
         // Keep the user's saved view preferences across a permission reset.
+        _state.value.operation?.token?.cancel()
         _state.value = ExplorerUiState(
             currentPath = gateway.rootPath,
             sortKey = _state.value.sortKey,

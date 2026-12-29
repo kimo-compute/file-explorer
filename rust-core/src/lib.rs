@@ -11,6 +11,7 @@
 
 uniffi::setup_scaffolding!("rust_core");
 
+pub mod archive;
 pub mod cancellation;
 pub mod entry;
 pub mod errors;
@@ -121,4 +122,88 @@ impl CoreCache {
 #[uniffi::export]
 pub fn new_search_index(max_entries: u32) -> search::SearchIndex {
     search::SearchIndex::new(max_entries)
+}
+
+/// Detect an archive format from its signature (with extension fallback).
+#[uniffi::export]
+pub fn detect_archive_format(path: &str) -> Result<archive::ArchiveFormat> {
+    archive::detect(path)
+}
+
+/// List archive entries without extracting file contents.
+#[uniffi::export]
+pub fn list_archive_entries(
+    path: &str,
+    token: Arc<CancellationToken>,
+) -> Result<Vec<archive::ArchiveEntry>> {
+    archive::list(path, &token)
+}
+
+/// Create a ZIP/TAR/TAR.GZ archive from one or more files/folders.
+#[uniffi::export]
+pub fn create_archive(
+    archive_path: &str,
+    sources: Vec<String>,
+    format: archive::ArchiveFormat,
+    compression: archive::ArchiveCompression,
+    token: Arc<CancellationToken>,
+    progress: Arc<archive::OperationProgress>,
+) -> Result<()> {
+    archive::create(
+        archive_path,
+        sources,
+        format,
+        compression,
+        &token,
+        &progress,
+    )
+}
+
+/// Extract a whole archive into `dest_dir`.
+#[uniffi::export]
+pub fn extract_archive(
+    archive_path: &str,
+    dest_dir: &str,
+    policy: archive::ConflictPolicy,
+    password: Option<String>,
+    token: Arc<CancellationToken>,
+    progress: Arc<archive::OperationProgress>,
+) -> Result<archive::ExtractionReport> {
+    archive::extract(
+        archive_path,
+        dest_dir,
+        None,
+        policy,
+        password,
+        &token,
+        &progress,
+    )
+}
+
+/// Extract selected archive entries (names relative to archive root).
+#[uniffi::export]
+pub fn extract_archive_entries(
+    archive_path: &str,
+    dest_dir: &str,
+    entries: Vec<String>,
+    policy: archive::ConflictPolicy,
+    password: Option<String>,
+    token: Arc<CancellationToken>,
+    progress: Arc<archive::OperationProgress>,
+) -> Result<archive::ExtractionReport> {
+    archive::extract(
+        archive_path,
+        dest_dir,
+        Some(entries),
+        policy,
+        password,
+        &token,
+        &progress,
+    )
+}
+
+/// Find entry names that would collide with existing paths in `dest_dir`.
+#[uniffi::export]
+pub fn find_archive_conflicts(archive_path: &str, dest_dir: &str) -> Result<Vec<String>> {
+    archive::extract::find_conflicts(archive_path, dest_dir)
 }

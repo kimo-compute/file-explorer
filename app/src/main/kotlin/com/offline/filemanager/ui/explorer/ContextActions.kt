@@ -3,9 +3,8 @@ package com.offline.filemanager.ui.explorer
 import uniffi.rust_core.FileEntry
 
 /**
- * Capability-based contextual actions. Future features (archive browsing,
- * extraction, viewers, checksums…) add a capability here and map it to a
- * handler without redesigning the sheet.
+ * Capability-based contextual actions. Archive operations and batch actions
+ * are mapped to handlers without redesigning the sheet.
  */
 enum class ActionCapability {
     OPEN,
@@ -13,11 +12,12 @@ enum class ActionCapability {
     RENAME,
     COPY,
     MOVE,
+    COMPRESS,
     PROPERTIES,
     DELETE,
-    // Reserved for the future archive engine. Not shown yet.
     BROWSE_ARCHIVE,
-    EXTRACT,
+    EXTRACT_HERE,
+    EXTRACT_TO,
 }
 
 data class ContextAction(
@@ -25,13 +25,28 @@ data class ContextAction(
     val label: String,
 )
 
+fun isArchiveName(name: String): Boolean {
+    val lower = name.lowercase()
+    return lower.endsWith(".zip") ||
+        lower.endsWith(".tar") ||
+        lower.endsWith(".tar.gz") ||
+        lower.endsWith(".tgz") ||
+        lower.endsWith(".rar")
+}
+
 fun actionsFor(entry: FileEntry): List<ContextAction> = buildList {
     add(ContextAction(ActionCapability.OPEN, "Open"))
     if (!entry.isDir) {
         add(ContextAction(ActionCapability.SHARE, "Share"))
     }
+    if (!entry.isDir && isArchiveName(entry.name)) {
+        add(ContextAction(ActionCapability.BROWSE_ARCHIVE, "Browse archive"))
+        add(ContextAction(ActionCapability.EXTRACT_HERE, "Extract here"))
+        add(ContextAction(ActionCapability.EXTRACT_TO, "Extract to…"))
+    }
     add(ContextAction(ActionCapability.RENAME, "Rename"))
     add(ContextAction(ActionCapability.COPY, "Copy"))
     add(ContextAction(ActionCapability.MOVE, "Move"))
+    add(ContextAction(ActionCapability.COMPRESS, "Compress"))
     add(ContextAction(ActionCapability.PROPERTIES, "Properties"))
 }

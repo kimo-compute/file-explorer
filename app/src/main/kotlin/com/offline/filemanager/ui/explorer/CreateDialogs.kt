@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -51,6 +52,9 @@ import com.offline.filemanager.ui.components.formatSize
 import com.offline.filemanager.ui.components.parentPath
 import com.offline.filemanager.ui.theme.Accent
 import com.offline.filemanager.ui.theme.Danger
+import uniffi.rust_core.ArchiveCompression
+import uniffi.rust_core.ArchiveFormat
+import uniffi.rust_core.ConflictPolicy
 import com.offline.filemanager.ui.theme.Hairline
 import com.offline.filemanager.ui.theme.TextSecondary
 import androidx.compose.foundation.text.KeyboardActions
@@ -381,11 +385,20 @@ data class TransferRequest(
     val isMove: Boolean,
 )
 
+/**
+ * Shared in-app folder picker used by move/copy and archive extraction.
+ * Starts at the storage root and never leaves the accessible tree.
+ */
 @Composable
-fun DestinationPickerDialog(
-    request: TransferRequest,
+fun FolderPickerDialog(
+    title: String,
     rootPath: String,
     listFolders: (String, (List<FileEntry>?, String?) -> Unit) -> Unit,
+    confirmLabel: String,
+    busyLabel: String,
+    subtitleFor: (String) -> String,
+    validateTarget: (String) -> String? = { null },
+    confirmEnabled: (String) -> Boolean = { true },
     onDismiss: () -> Unit,
     onConfirm: (String, (String?) -> Unit) -> Unit,
 ) {
@@ -412,8 +425,9 @@ fun DestinationPickerDialog(
         }
     }
 
-    val invalidTarget = request.entry.isDir &&
-        (currentPath == request.entry.path || currentPath.startsWith(request.entry.path + "/"))
+    val validationError = validateTarget(currentPath)
+    val canConfirm = !busy && !loading && validationError == null &&
+        loadError == null && confirmEnabled(currentPath)
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -429,12 +443,12 @@ fun DestinationPickerDialog(
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(
-                    text = if (request.isMove) "Move to" else "Copy to",
+                    text = title,
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "${request.entry.name}  →  ${displayPath(currentPath, rootPath)}",
+                    text = subtitleFor(currentPath),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 2,
@@ -517,9 +531,9 @@ fun DestinationPickerDialog(
                     }
                 }
 
-                if (invalidTarget) {
+                if (validationError != null) {
                     Text(
-                        text = "Choose a folder outside “${request.entry.name}”",
+                        text = validationError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -542,7 +556,7 @@ fun DestinationPickerDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (!busy) {
+                            if (canConfirm) {
                                 busy = true
                                 opError = null
                                 onConfirm(currentPath) { message ->
@@ -552,15 +566,10 @@ fun DestinationPickerDialog(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        enabled = !busy && !loading && !invalidTarget,
+                        enabled = canConfirm,
                     ) {
                         Text(
-                            text = when {
-                                busy && request.isMove -> "Moving…"
-                                busy -> "Copying…"
-                                request.isMove -> "Move here"
-                                else -> "Copy here"
-                            },
+                            text = if (busy) busyLabel else confirmLabel,
                             fontWeight = FontWeight.Medium,
                         )
                     }
@@ -568,4 +577,347 @@ fun DestinationPickerDialog(
             }
         }
     }
+}
+
+@Composable
+fun DestinationPickerDialog(
+    request: TransferRequest,
+    rootPath: String,
+    listFolders: (String, (List<FileEntry>?, String?) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String?) -> Unit) -> Unit,
+) {
+    val invalidTarget: (String) -> Boolean = { path ->
+        request.entry.isDir &&
+            (path == request.entry.path || path.startsWith(request.entry.path + "/"))
+    }
+    FolderPickerDialog(
+        title = if (request.isMove) "Move to" else "Copy to",
+        rootPath = rootPath,
+        listFolders = listFolders,
+        confirmLabel = if (request.isMove) "Move here" else "Copy here",
+        busyLabel = if (request.isMove) "Moving…" else "Copying…",
+        subtitleFor = { path ->
+            "${request.entry.name}  →  ${displayPath(path, rootPath)}"
+        },
+        validateTarget = { path ->
+            if (invalidTarget(path)) {
+                "Choose a folder outside “${request.entry.name}”"
+            } else {
+                null
+            }
+        },
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+@Composable
+fun ExtractDestinationDialog(
+    archiveName: String,
+    rootPath: String,
+    listFolders: (String, (List<FileEntry>?, String?) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String?) -> Unit) -> Unit,
+) {
+    FolderPickerDialog(
+        title = "Extract to",
+        rootPath = rootPath,
+        listFolders = listFolders,
+        confirmLabel = "Extract here",
+        busyLabel = "Extracting…",
+        subtitleFor = { path ->
+            "$archiveName  →  ${displayPath(path, rootPath)}"
+        },
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CreateArchiveDialog(
+    sources: List<FileEntry>,
+    directoryLabel: String,
+    onDismiss: () -> Unit,
+    onCreate: (String, ArchiveFormat, ArchiveCompression) -> Unit,
+) {
+    fun extensionFor(format: ArchiveFormat): String = when (format) {
+        ArchiveFormat.ZIP -> "zip"
+        ArchiveFormat.TAR -> "tar"
+        ArchiveFormat.TAR_GZ -> "tar.gz"
+        ArchiveFormat.RAR -> "rar"
+    }
+
+    fun defaultName(format: ArchiveFormat): String {
+        val base = if (sources.size == 1) sources.first().name else "Archive"
+        return "$base.${extensionFor(format)}"
+    }
+
+    var format by remember { mutableStateOf(ArchiveFormat.ZIP) }
+    var compression by remember { mutableStateOf(ArchiveCompression.FAST) }
+    var name by remember { mutableStateOf(defaultName(ArchiveFormat.ZIP)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        title = { Text("Create archive", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Archive name") },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Format",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        ArchiveFormat.ZIP to "ZIP",
+                        ArchiveFormat.TAR to "TAR",
+                        ArchiveFormat.TAR_GZ to "TAR.GZ",
+                    ).forEach { (candidate, label) ->
+                        FilterChip(
+                            selected = format == candidate,
+                            onClick = {
+                                if (format != candidate) {
+                                    val previousExt = ".${extensionFor(format)}"
+                                    val newExt = ".${extensionFor(candidate)}"
+                                    val previousDefault = defaultName(format)
+                                    format = candidate
+                                    name = when {
+                                        name.isBlank() || name == previousDefault ->
+                                            defaultName(candidate)
+                                        name.endsWith(previousExt, ignoreCase = true) ->
+                                            name.dropLast(previousExt.length) + newExt
+                                        else -> name
+                                    }
+                                }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (format == ArchiveFormat.TAR) {
+                    Text(
+                        text = "TAR packages files without compression.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                } else {
+                    Text(
+                        text = "Compression",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ArchiveCompression.FAST to "Fast",
+                            ArchiveCompression.BALANCED to "Balanced",
+                            ArchiveCompression.BEST to "Best",
+                        ).forEach { (candidate, label) ->
+                            FilterChip(
+                                selected = compression == candidate,
+                                onClick = { compression = candidate },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Output",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = "${directoryLabel.trimEnd('/')}/${name.trim().ifEmpty { defaultName(format) }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (sources.size == 1) {
+                        "Selected: ${sources.first().name}"
+                    } else {
+                        "Selected: ${sources.size} items"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onCreate(name.trim(), format, compression)
+                    }
+                },
+                enabled = name.isNotBlank(),
+            ) {
+                Text("Create archive", fontWeight = FontWeight.Medium)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+fun ExtractConflictDialog(
+    conflicts: List<String>,
+    onDismiss: () -> Unit,
+    onChoose: (ConflictPolicy) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Text(
+                text = "${conflicts.size} item(s) already exist",
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Nothing is overwritten unless you choose Replace. Existing files:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
+                conflicts.take(5).forEach { item ->
+                    Text(
+                        text = "• $item",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (conflicts.size > 5) {
+                    Text(
+                        text = "…and ${conflicts.size - 5} more",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                ConflictChoice(
+                    title = "Keep both",
+                    subtitle = "Rename incoming files like “name (1)”",
+                    onClick = { onChoose(ConflictPolicy.RENAME) },
+                )
+                ConflictChoice(
+                    title = "Replace existing",
+                    subtitle = "Overwrite the files in the destination",
+                    danger = true,
+                    onClick = { onChoose(ConflictPolicy.OVERWRITE) },
+                )
+                ConflictChoice(
+                    title = "Skip existing",
+                    subtitle = "Only extract files that do not exist yet",
+                    onClick = { onChoose(ConflictPolicy.SKIP) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun ConflictChoice(
+    title: String,
+    subtitle: String,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (danger) Danger else MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
+    }
+}
+
+@Composable
+fun BatchDeleteConfirmDialog(
+    entries: List<FileEntry>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val count = entries.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Text(
+                text = "Delete $count item(s) permanently?",
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = if (count == 1) {
+                        "“${entries.first().name}” will be permanently deleted."
+                    } else {
+                        "“${entries.first().name}” and ${count - 1} more item(s) will be permanently deleted."
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Folders and everything inside them will be removed. There is no recycle bin and this cannot be undone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = Danger,
+                    disabledContentColor = Danger.copy(alpha = 0.38f),
+                ),
+            ) {
+                Text("Delete permanently")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }

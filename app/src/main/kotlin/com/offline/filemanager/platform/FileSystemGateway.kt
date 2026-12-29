@@ -1,7 +1,13 @@
 package com.offline.filemanager.platform
 
+import uniffi.rust_core.ArchiveCompression
+import uniffi.rust_core.ArchiveEntry
+import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ConflictPolicy
+import uniffi.rust_core.ExtractionReport
 import uniffi.rust_core.FileEntry
+import uniffi.rust_core.OperationProgress
 import uniffi.rust_core.SearchIndex
 import uniffi.rust_core.SortKey
 
@@ -45,4 +51,29 @@ interface FileSystemGateway {
 
     /** Drop the session search collection after a filesystem mutation. */
     fun invalidateSearch()
+
+    // Archive operations (all blocking; call from IO dispatcher).
+    fun detectArchiveFormat(path: String): ArchiveFormat
+
+    fun listArchiveEntries(path: String, token: CancellationToken): List<ArchiveEntry>
+
+    fun createArchive(
+        archivePath: String,
+        sources: List<String>,
+        format: ArchiveFormat,
+        compression: ArchiveCompression,
+        token: CancellationToken,
+        progress: OperationProgress,
+    )
+
+    fun extractArchive(
+        archivePath: String,
+        destDir: String,
+        policy: ConflictPolicy,
+        password: String?,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ExtractionReport
+
+    fun findArchiveConflicts(archivePath: String, destDir: String): List<String>
 }

@@ -38,8 +38,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -95,13 +97,22 @@ import com.offline.filemanager.ui.components.secondaryInfo
 import com.offline.filemanager.ui.components.sortLabel
 import com.offline.filemanager.ui.components.sortShortLabel
 import com.offline.filemanager.ui.theme.Accent
+import com.offline.filemanager.ui.theme.AccentContainer
 import com.offline.filemanager.ui.theme.Hairline
 import com.offline.filemanager.ui.theme.SurfaceRaised
 import com.offline.filemanager.ui.theme.TextPrimary
 import com.offline.filemanager.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import uniffi.rust_core.ArchiveEntry
+import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.FileEntry
 import uniffi.rust_core.SortKey
+
+private data class PendingExtract(
+    val archivePath: String,
+    val destDir: String,
+    val conflicts: List<String>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,6 +138,18 @@ fun ExplorerScreen(
     var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
     var propertiesTarget by remember { mutableStateOf<FileEntry?>(null) }
     var transferRequest by remember { mutableStateOf<TransferRequest?>(null) }
+    var batchSheetVisible by remember { mutableStateOf(false) }
+    var archiveCreateTargets by remember { mutableStateOf<List<FileEntry>?>(null) }
+    var batchDeleteTargets by remember { mutableStateOf<List<FileEntry>?>(null) }
+    var batchMoveTargets by remember { mutableStateOf<List<FileEntry>?>(null) }
+    var extractDestinationPath by remember { mutableStateOf<String?>(null) }
+    var pendingExtract by remember { mutableStateOf<PendingExtract?>(null) }
+    var archiveBrowseTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var archiveEntries by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
+    var archiveLoading by remember { mutableStateOf(false) }
+    var archiveError by remember { mutableStateOf<String?>(null) }
+    val selected = state.selectedPaths
+    val selectionActive = selected.isNotEmpty()
 
     LaunchedEffect(Unit) { viewModel.start() }
 
@@ -151,8 +174,46 @@ fun ExplorerScreen(
         if (index >= 0) listState.animateScrollToItem(index)
     }
 
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice)
+        viewModel.clearNotice()
+    }
+
+    LaunchedEffect(selectionActive) {
+        if (selectionActive) expanded = false
+    }
+
     fun showMessage(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    fun openArchiveBrowser(entry: FileEntry) {
+        archiveBrowseTarget = entry
+        archiveEntries = emptyList()
+        archiveError = null
+        archiveLoading = true
+        viewModel.listArchiveEntries(entry.path) { list, error ->
+            archiveLoading = false
+            if (error != null) {
+                archiveEntries = emptyList()
+                archiveError = error
+            } else {
+                archiveEntries = list ?: emptyList()
+            }
+        }
+    }
+
+    fun requestExtract(archivePath: String, destDir: String) {
+        viewModel.findArchiveConflicts(archivePath, destDir) { conflicts, error ->
+            if (error != null) {
+                showMessage(error)
+            } else if (conflicts.isNullOrEmpty()) {
+                viewModel.extractArchive(archivePath, destDir, ConflictPolicy.FAIL)
+            } else {
+                pendingExtract = PendingExtract(archivePath, destDir, conflicts)
+            }
+        }
     }
 
     fun openEntry(entry: FileEntry) {
@@ -176,20 +237,39 @@ fun ExplorerScreen(
     }
 
     BackHandler(
-        enabled = expanded || sheetEntry != null || createSheetVisible || createKind != null ||
+        enabled = state.operation != null || expanded || sheetEntry != null ||
+            batchSheetVisible || createSheetVisible || createKind != null ||
             renameTarget != null || deleteTarget != null || propertiesTarget != null ||
-            transferRequest != null || state.currentPath != rootPath,
+            transferRequest != null || archiveCreateTargets != null ||
+            batchDeleteTargets != null || batchMoveTargets != null ||
+            extractDestinationPath != null || pendingExtract != null ||
+            archiveBrowseTarget != null || state.failureReport != null ||
+            selectionActive || state.currentPath != rootPath,
     ) {
         when {
+            state.operation != null -> Unit
             sheetEntry != null -> sheetEntry = null
+            batchSheetVisible -> batchSheetVisible = false
             createKind != null -> createKind = null
             createSheetVisible -> createSheetVisible = false
             renameTarget != null -> renameTarget = null
             deleteTarget != null -> deleteTarget = null
             propertiesTarget != null -> propertiesTarget = null
             transferRequest != null -> transferRequest = null
-            expanded -> expanded = false
-            state.currentPath != rootPath -> viewModel.navigateUp()
+            archiveCreateTargets != null -> archiveCreateTargets = null
+            batchDeleteTargets != null -> batchDeleteTargets = null
+            batchMoveTargets != null -> batchMoveTargets = null
+            extractDestinationPath != null -> extractDestinationPath = null
+            pendingExtract != null -> pendingExtract = null
+            archiveBrowseTarget != null -> archiveBrowseTarget = null
+            state.failureReport != null -> viewModel.dismissFailureReport()
+            else -> if (expanded) {
+                expanded = false
+            } else if (selectionActive) {
+                viewModel.clearSelection()
+            } else if (state.currentPath != rootPath) {
+                viewModel.navigateUp()
+            }
         }
     }
 
@@ -212,7 +292,15 @@ fun ExplorerScreen(
                 }
             },
             topBar = {
-                if (state.currentPath == rootPath) {
+                if (selectionActive) {
+                    SelectionHeader(
+                        allSelected = state.entries.isNotEmpty() &&
+                            state.entries.all { it.path in selected },
+                        selectedCount = selected.size,
+                        onToggleAll = viewModel::toggleSelectAll,
+                        onCancel = viewModel::clearSelection,
+                    )
+                } else if (state.currentPath == rootPath) {
                     RootLargeHeader(
                         state = state,
                         scrollBehavior = scrollBehavior,
@@ -269,11 +357,34 @@ fun ExplorerScreen(
                             contentPadding = PaddingValues(bottom = 140.dp),
                         ) {
                             items(state.entries, key = { it.path }) { entry ->
+                                val entrySelected = entry.path in selected
                                 EntryRow(
                                     entry = entry,
                                     highlighted = entry.path == state.highlightedPath,
-                                    onClick = { openEntry(entry) },
-                                    onOpenActions = { sheetEntry = entry },
+                                    selected = entrySelected,
+                                    onClick = {
+                                        if (selectionActive) {
+                                            viewModel.toggleSelection(entry.path)
+                                        } else {
+                                            openEntry(entry)
+                                        }
+                                    },
+                                    onLongPress = {
+                                        expanded = false
+                                        if (selectionActive) {
+                                            viewModel.toggleSelection(entry.path)
+                                        } else {
+                                            viewModel.enterSelection(entry.path)
+                                        }
+                                    },
+                                    onSwipeLeft = {
+                                        expanded = false
+                                        if (selectionActive && entrySelected) {
+                                            batchSheetVisible = true
+                                        } else {
+                                            sheetEntry = entry
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -292,84 +403,86 @@ fun ExplorerScreen(
             }
         }
 
-        // Tap-outside scrim for the expanded floating action menu.
-        if (expanded) {
-            Box(
+        if (!selectionActive) {
+            // Tap-outside scrim for the expanded floating action menu.
+            if (expanded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { expanded = false })
+                        },
+                )
+            }
+
+            // Compact diagonal/fan-shaped secondary actions, bottom-right.
+            AnimatedVisibility(
+                visible = expanded,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { expanded = false })
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 108.dp, bottom = 44.dp),
+                enter = fadeIn() + scaleIn(initialScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
+                exit = fadeOut() + scaleOut(targetScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        expanded = false
+                        onOpenSearch()
                     },
-            )
-        }
-
-        // Compact diagonal/fan-shaped secondary actions, bottom-right.
-        AnimatedVisibility(
-            visible = expanded,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 108.dp, bottom = 44.dp),
-            enter = fadeIn() + scaleIn(initialScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
-            exit = fadeOut() + scaleOut(targetScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
-        ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    expanded = false
-                    onOpenSearch()
-                },
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Icon(Icons.Default.Search, contentDescription = "Search")
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = "Search")
+                }
             }
-        }
 
-        AnimatedVisibility(
-            visible = expanded,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 52.dp, bottom = 108.dp),
-            enter = fadeIn() + scaleIn(initialScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
-            exit = fadeOut() + scaleOut(targetScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
-        ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    expanded = false
-                    createSheetVisible = true
-                },
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+            AnimatedVisibility(
+                visible = expanded,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 52.dp, bottom = 108.dp),
+                enter = fadeIn() + scaleIn(initialScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
+                exit = fadeOut() + scaleOut(targetScale = 0.7f, transformOrigin = TransformOrigin(1f, 1f)),
             ) {
-                Icon(Icons.Default.Create, contentDescription = "Create")
+                SmallFloatingActionButton(
+                    onClick = {
+                        expanded = false
+                        createSheetVisible = true
+                    },
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Icon(Icons.Default.Create, contentDescription = "Create")
+                }
             }
-        }
 
-        val rotation by animateFloatAsState(
-            targetValue = if (expanded) 45f else 0f,
-            label = "fabRotation",
-        )
-        FloatingActionButton(
-            onClick = { expanded = !expanded },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(20.dp)
-                .size(56.dp)
-                .graphicsLayer { rotationZ = rotation },
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = if (expanded) "Close actions" else "Actions",
+            val rotation by animateFloatAsState(
+                targetValue = if (expanded) 45f else 0f,
+                label = "fabRotation",
             )
+            FloatingActionButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(20.dp)
+                    .size(56.dp)
+                    .graphicsLayer { rotationZ = rotation },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = if (expanded) "Close actions" else "Actions",
+                )
+            }
         }
 
         // Contextual action sheet (opened by left swipe or long press).
@@ -404,19 +517,35 @@ fun ExplorerScreen(
                             transferRequest = TransferRequest(entry, isMove = true)
                         }
 
+                        ActionCapability.COMPRESS -> {
+                            sheetEntry = null
+                            archiveCreateTargets = listOf(entry)
+                        }
+
                         ActionCapability.PROPERTIES -> {
                             sheetEntry = null
                             propertiesTarget = entry
+                        }
+
+                        ActionCapability.BROWSE_ARCHIVE -> {
+                            sheetEntry = null
+                            openArchiveBrowser(entry)
+                        }
+
+                        ActionCapability.EXTRACT_HERE -> {
+                            sheetEntry = null
+                            requestExtract(entry.path, state.currentPath)
+                        }
+
+                        ActionCapability.EXTRACT_TO -> {
+                            sheetEntry = null
+                            extractDestinationPath = entry.path
                         }
 
                         ActionCapability.DELETE -> {
                             sheetEntry = null
                             deleteTarget = entry
                         }
-
-                        // Future archive capabilities are not exposed yet.
-                        ActionCapability.BROWSE_ARCHIVE,
-                        ActionCapability.EXTRACT -> Unit
                     }
                 },
             )
@@ -490,6 +619,184 @@ fun ExplorerScreen(
                     }
                 },
             )
+        }
+
+        val selectedEntries = state.entries.filter { it.path in selected }
+        if (batchSheetVisible && selectedEntries.isNotEmpty()) {
+            BatchActionSheet(
+                selectedCount = selectedEntries.size,
+                onDismiss = { batchSheetVisible = false },
+                onCompress = {
+                    batchSheetVisible = false
+                    archiveCreateTargets = selectedEntries
+                },
+                onMove = {
+                    batchSheetVisible = false
+                    batchMoveTargets = selectedEntries
+                },
+                onDelete = {
+                    batchSheetVisible = false
+                    batchDeleteTargets = selectedEntries
+                },
+            )
+        }
+
+        archiveCreateTargets?.let { targets ->
+            CreateArchiveDialog(
+                sources = targets,
+                directoryLabel = displayPath(state.currentPath, rootPath),
+                onDismiss = { archiveCreateTargets = null },
+                onCreate = { name, format, compression ->
+                    archiveCreateTargets = null
+                    viewModel.createArchive(targets, name, format, compression)
+                },
+            )
+        }
+
+        batchDeleteTargets?.let { targets ->
+            BatchDeleteConfirmDialog(
+                entries = targets,
+                onDismiss = { batchDeleteTargets = null },
+                onConfirm = {
+                    batchDeleteTargets = null
+                    viewModel.deleteEntries(targets)
+                },
+            )
+        }
+
+        batchMoveTargets?.let { targets ->
+            FolderPickerDialog(
+                title = "Move to",
+                rootPath = rootPath,
+                listFolders = { path, callback -> viewModel.listFolders(path, callback) },
+                confirmLabel = "Move here",
+                busyLabel = "Moving…",
+                subtitleFor = { path ->
+                    "${targets.size} item(s)  →  ${displayPath(path, rootPath)}"
+                },
+                validateTarget = { path ->
+                    when {
+                        path == state.currentPath -> "Items are already in this folder"
+                        targets.any {
+                            it.isDir && (path == it.path || path.startsWith(it.path + "/"))
+                        } -> "Choose a folder outside the selected folders"
+                        else -> null
+                    }
+                },
+                onDismiss = { batchMoveTargets = null },
+                onConfirm = { destination, callback ->
+                    viewModel.moveEntries(targets, destination)
+                    callback(null)
+                },
+            )
+        }
+
+        extractDestinationPath?.let { archivePath ->
+            ExtractDestinationDialog(
+                archiveName = archivePath.substringAfterLast('/'),
+                rootPath = rootPath,
+                listFolders = { path, callback -> viewModel.listFolders(path, callback) },
+                onDismiss = { extractDestinationPath = null },
+                onConfirm = { destination, callback ->
+                    requestExtract(archivePath, destination)
+                    callback(null)
+                },
+            )
+        }
+
+        pendingExtract?.let { pending ->
+            ExtractConflictDialog(
+                conflicts = pending.conflicts,
+                onDismiss = { pendingExtract = null },
+                onChoose = { policy ->
+                    pendingExtract = null
+                    viewModel.extractArchive(pending.archivePath, pending.destDir, policy)
+                },
+            )
+        }
+
+        archiveBrowseTarget?.let { target ->
+            ArchiveBrowserDialog(
+                archiveName = target.name,
+                entries = archiveEntries,
+                loading = archiveLoading,
+                error = archiveError,
+                onRetry = { openArchiveBrowser(target) },
+                onDismiss = {
+                    archiveBrowseTarget = null
+                    archiveEntries = emptyList()
+                    archiveError = null
+                },
+            )
+        }
+
+        state.operation?.let { operation ->
+            OperationProgressDialog(
+                operation = operation,
+                rootPath = rootPath,
+                onCancel = viewModel::cancelOperation,
+            )
+        }
+
+        state.failureReport?.let { report ->
+            AlertDialog(
+                onDismissRequest = viewModel::dismissFailureReport,
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                title = { Text("Some items failed", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                    Text(
+                        text = report,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = viewModel::dismissFailureReport) { Text("Close") }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionHeader(
+    allSelected: Boolean,
+    selectedCount: Int,
+    onToggleAll: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onToggleAll,
+                colors = ButtonDefaults.textButtonColors(contentColor = Accent),
+            ) {
+                Text(if (allSelected) "Deselect all" else "Select all")
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onCancel) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel selection",
+                    tint = TextPrimary,
+                )
+            }
         }
     }
 }
@@ -706,8 +1013,10 @@ private fun SortMenuButton(
 private fun EntryRow(
     entry: FileEntry,
     highlighted: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
-    onOpenActions: () -> Unit,
+    onLongPress: () -> Unit,
+    onSwipeLeft: () -> Unit,
 ) {
     var targetOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -741,10 +1050,13 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .graphicsLayer { translationX = swipeOffset }
                 .background(
-                    if (highlighted) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.background,
+                    when {
+                        selected -> AccentContainer
+                        highlighted -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.background
+                    },
                 )
-                .combinedClickable(onClick = onClick, onLongClick = onOpenActions)
+                .combinedClickable(onClick = onClick, onLongClick = onLongPress)
                 .pointerInput(entry.path) {
                     // Swipe starts in the right half of the row (50%..100%).
                     // Vertical scrolling is untouched because the detector
@@ -758,7 +1070,7 @@ private fun EntryRow(
                         },
                         onDragEnd = {
                             if (dragging && -targetOffset >= triggerDistance) {
-                                onOpenActions()
+                                onSwipeLeft()
                             }
                             dragging = false
                             targetOffset = 0f
@@ -801,6 +1113,15 @@ private fun EntryRow(
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = Accent,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

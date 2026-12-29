@@ -1,11 +1,22 @@
 package com.offline.filemanager.platform
 
+import uniffi.rust_core.ArchiveCompression
+import uniffi.rust_core.ArchiveEntry
+import uniffi.rust_core.ArchiveFormat
 import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.ConflictPolicy
 import uniffi.rust_core.CoreCache
+import uniffi.rust_core.ExtractionReport
 import uniffi.rust_core.FileEntry
+import uniffi.rust_core.OperationProgress
 import uniffi.rust_core.SearchIndex
 import uniffi.rust_core.SortKey
 import uniffi.rust_core.copyPath as rustCopyPath
+import uniffi.rust_core.createArchive as rustCreateArchive
+import uniffi.rust_core.detectArchiveFormat as rustDetectArchiveFormat
+import uniffi.rust_core.extractArchive as rustExtractArchive
+import uniffi.rust_core.findArchiveConflicts as rustFindArchiveConflicts
+import uniffi.rust_core.listArchiveEntries as rustListArchiveEntries
 import uniffi.rust_core.createFile as rustCreateFile
 import uniffi.rust_core.createFolder as rustCreateFolder
 import uniffi.rust_core.deletePath as rustDeletePath
@@ -75,6 +86,34 @@ class RustFileSystemGateway(override val rootPath: String) : FileSystemGateway {
     override fun invalidateSearch() {
         searchIndex.clear()
     }
+
+    override fun detectArchiveFormat(path: String): ArchiveFormat =
+        rustDetectArchiveFormat(path)
+
+    override fun listArchiveEntries(path: String, token: CancellationToken): List<ArchiveEntry> =
+        rustListArchiveEntries(path, token)
+
+    override fun createArchive(
+        archivePath: String,
+        sources: List<String>,
+        format: ArchiveFormat,
+        compression: ArchiveCompression,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ) = rustCreateArchive(archivePath, sources, format, compression, token, progress)
+
+    override fun extractArchive(
+        archivePath: String,
+        destDir: String,
+        policy: ConflictPolicy,
+        password: String?,
+        token: CancellationToken,
+        progress: OperationProgress,
+    ): ExtractionReport =
+        rustExtractArchive(archivePath, destDir, policy, password, token, progress)
+
+    override fun findArchiveConflicts(archivePath: String, destDir: String): List<String> =
+        rustFindArchiveConflicts(archivePath, destDir)
 
     private companion object {
         const val MAX_SEARCH_ENTRIES = 20_000u

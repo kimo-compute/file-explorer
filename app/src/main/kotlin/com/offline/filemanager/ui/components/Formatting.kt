@@ -96,6 +96,9 @@ fun userMessage(error: Throwable): String = when (error) {
     is uniffi.rust_core.RustCoreException.AlreadyExists -> "An item with that name already exists"
     is uniffi.rust_core.RustCoreException.NotADirectory -> "That location is not a folder"
     is uniffi.rust_core.RustCoreException.LimitReached -> "Storage limit reached"
+    is uniffi.rust_core.RustCoreException.Archive -> error.v1
+    is uniffi.rust_core.RustCoreException.PasswordProtected -> "This archive is password protected"
+    is uniffi.rust_core.RustCoreException.UnsafeArchive -> "Unsafe archive entry blocked"
     is uniffi.rust_core.RustCoreException.Io -> error.v1
     else -> error.message ?: "Something went wrong"
 }

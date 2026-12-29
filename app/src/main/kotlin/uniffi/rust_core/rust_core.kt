@@ -764,28 +764,58 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
-// N.B. the name of the extension is very misleading, since it is 
-// rather `InterfaceTooLargeException`, caused by too many methods 
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
 // in the interface for large crates.
 //
 // By splitting the otherwise huge interface into two parts
-// * UniffiLib 
+// * UniffiLib
 // * IntegrityCheckingUniffiLib (this)
 // we allow for ~2x as many methods in the UniffiLib interface.
-// 
-// The `ffi_uniffi_contract_version` method and all checksum methods are put 
+//
+// The `ffi_uniffi_contract_version` method and all checksum methods are put
 // into `IntegrityCheckingUniffiLib` and these methods are called only once,
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
     fun uniffi_rust_core_checksum_func_copy_path(
 ): Short
+fun uniffi_rust_core_checksum_func_create_archive(
+): Short
 fun uniffi_rust_core_checksum_func_create_file(
 ): Short
 fun uniffi_rust_core_checksum_func_create_folder(
 ): Short
 fun uniffi_rust_core_checksum_func_delete_path(
+): Short
+fun uniffi_rust_core_checksum_func_detect_archive_format(
+): Short
+fun uniffi_rust_core_checksum_func_extract_archive(
+): Short
+fun uniffi_rust_core_checksum_func_extract_archive_entries(
+): Short
+fun uniffi_rust_core_checksum_func_find_archive_conflicts(
+): Short
+fun uniffi_rust_core_checksum_func_list_archive_entries(
 ): Short
 fun uniffi_rust_core_checksum_func_move_path(
 ): Short
@@ -811,6 +841,8 @@ fun uniffi_rust_core_checksum_method_corecache_invalidate(
 ): Short
 fun uniffi_rust_core_checksum_method_corecache_put(
 ): Short
+fun uniffi_rust_core_checksum_method_operationprogress_snapshot(
+): Short
 fun uniffi_rust_core_checksum_method_searchindex_clear(
 ): Short
 fun uniffi_rust_core_checksum_method_searchindex_discover(
@@ -822,6 +854,8 @@ fun uniffi_rust_core_checksum_method_searchindex_status(
 fun uniffi_rust_core_checksum_constructor_cancellationtoken_new(
 ): Short
 fun uniffi_rust_core_checksum_constructor_corecache_new(
+): Short
+fun uniffi_rust_core_checksum_constructor_operationprogress_new(
 ): Short
 fun uniffi_rust_core_checksum_constructor_searchindex_new(
 ): Short
@@ -837,8 +871,8 @@ internal interface UniffiLib : Library {
         internal val INSTANCE: UniffiLib by lazy {
             val componentName = "rust_core"
             // For large crates we prevent `MethodTooLargeException` (see #2340)
-            // N.B. the name of the extension is very misleading, since it is 
-            // rather `InterfaceTooLargeException`, caused by too many methods 
+            // N.B. the name of the extension is very misleading, since it is
+            // rather `InterfaceTooLargeException`, caused by too many methods
             // in the interface for large crates.
             //
             // By splitting the otherwise huge interface into two parts
@@ -846,7 +880,7 @@ internal interface UniffiLib : Library {
             // * IntegrityCheckingUniffiLib
             // And all checksum methods are put into `IntegrityCheckingUniffiLib`
             // we allow for ~2x as many methods in the UniffiLib interface.
-            // 
+            //
             // Thus we first load the library with `loadIndirect` as `IntegrityCheckingUniffiLib`
             // so that we can (optionally!) call `uniffiCheckApiChecksums`...
             loadIndirect<IntegrityCheckingUniffiLib>(componentName)
@@ -861,12 +895,12 @@ internal interface UniffiLib : Library {
             // to trigger this issue, the performance impact is negligible, running on
             // a macOS M1 machine the `loadIndirect` call takes ~50ms.
             val lib = loadIndirect<UniffiLib>(componentName)
-            // No need to check the contract version and checksums, since 
+            // No need to check the contract version and checksums, since
             // we already did that with `IntegrityCheckingUniffiLib` above.
             // Loading of library with integrity check done.
             lib
         }
-        
+
         // The Cleaner for the whole library
         internal val CLEANER: UniffiCleaner by lazy {
             UniffiCleaner.create()
@@ -874,71 +908,91 @@ internal interface UniffiLib : Library {
     }
 
     // FFI functions
-    fun uniffi_rust_core_fn_clone_cancellationtoken(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_rust_core_fn_clone_cancellationtoken(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_free_cancellationtoken(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_free_cancellationtoken(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_constructor_cancellationtoken_new(uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_constructor_cancellationtoken_new(uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_method_cancellationtoken_cancel(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_cancellationtoken_cancel(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_method_cancellationtoken_is_cancelled(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_cancellationtoken_is_cancelled(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Byte
-fun uniffi_rust_core_fn_clone_corecache(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_clone_corecache(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_free_corecache(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_free_corecache(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_constructor_corecache_new(`capacity`: Int,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_constructor_corecache_new(`capacity`: Int,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_method_corecache_clear(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_corecache_clear(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_method_corecache_get(`ptr`: Pointer,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_corecache_get(`ptr`: Pointer,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_rust_core_fn_method_corecache_invalidate(`ptr`: Pointer,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_corecache_invalidate(`ptr`: Pointer,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_method_corecache_put(`ptr`: Pointer,`path`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_corecache_put(`ptr`: Pointer,`path`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_clone_searchindex(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_clone_operationprogress(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_free_searchindex(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_free_operationprogress(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun uniffi_rust_core_fn_constructor_searchindex_new(`maxEntries`: Int,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_constructor_operationprogress_new(uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_method_searchindex_clear(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): Unit
-fun uniffi_rust_core_fn_method_searchindex_discover(`ptr`: Pointer,`root`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): Unit
-fun uniffi_rust_core_fn_method_searchindex_search(`ptr`: Pointer,`query`: RustBuffer.ByValue,`limit`: Int,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_operationprogress_snapshot(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_rust_core_fn_method_searchindex_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_copy_path(`source`: RustBuffer.ByValue,`destParent`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_create_file(`parent`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_create_folder(`parent`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_delete_path(`path`: RustBuffer.ByValue,`isDir`: Byte,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): Unit
-fun uniffi_rust_core_fn_func_move_path(`source`: RustBuffer.ByValue,`destParent`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_new_search_index(`maxEntries`: Int,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_clone_searchindex(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
-fun uniffi_rust_core_fn_func_rename_entry(`parent`: RustBuffer.ByValue,`oldName`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_scan_directory(`path`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_sort_entries(`listing`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`dirsFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun uniffi_rust_core_fn_func_validate_filename(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_free_searchindex(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun ffi_rust_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun ffi_rust_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
-fun ffi_rust_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_constructor_searchindex_new(`maxEntries`: Int,uniffi_out_err: UniffiRustCallStatus,
+): Pointer
+fun uniffi_rust_core_fn_method_searchindex_clear(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
-fun ffi_rust_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_rust_core_fn_method_searchindex_discover(`ptr`: Pointer,`root`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_rust_core_fn_method_searchindex_search(`ptr`: Pointer,`query`: RustBuffer.ByValue,`limit`: Int,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_method_searchindex_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_copy_path(`source`: RustBuffer.ByValue,`destParent`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_create_archive(`archivePath`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,`compression`: RustBuffer.ByValue,`token`: Pointer,`progress`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_rust_core_fn_func_create_file(`parent`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_create_folder(`parent`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_delete_path(`path`: RustBuffer.ByValue,`isDir`: Byte,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_rust_core_fn_func_detect_archive_format(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_extract_archive(`archivePath`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`token`: Pointer,`progress`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_extract_archive_entries(`archivePath`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`token`: Pointer,`progress`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_find_archive_conflicts(`archivePath`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_list_archive_entries(`path`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_move_path(`source`: RustBuffer.ByValue,`destParent`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_new_search_index(`maxEntries`: Int,uniffi_out_err: UniffiRustCallStatus,
+): Pointer
+fun uniffi_rust_core_fn_func_rename_entry(`parent`: RustBuffer.ByValue,`oldName`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_scan_directory(`path`: RustBuffer.ByValue,`token`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_sort_entries(`listing`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`dirsFirst`: Byte,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_rust_core_fn_func_validate_filename(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun ffi_rust_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun ffi_rust_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun ffi_rust_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun ffi_rust_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun ffi_rust_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -946,7 +1000,7 @@ fun ffi_rust_core_rust_future_cancel_u8(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_u8(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Byte
 fun ffi_rust_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -954,7 +1008,7 @@ fun ffi_rust_core_rust_future_cancel_i8(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_i8(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Byte
 fun ffi_rust_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -962,7 +1016,7 @@ fun ffi_rust_core_rust_future_cancel_u16(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_u16(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Short
 fun ffi_rust_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -970,7 +1024,7 @@ fun ffi_rust_core_rust_future_cancel_i16(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_i16(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Short
 fun ffi_rust_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -978,7 +1032,7 @@ fun ffi_rust_core_rust_future_cancel_u32(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_u32(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Int
 fun ffi_rust_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -986,7 +1040,7 @@ fun ffi_rust_core_rust_future_cancel_i32(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_i32(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Int
 fun ffi_rust_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -994,7 +1048,7 @@ fun ffi_rust_core_rust_future_cancel_u64(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_u64(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Long
 fun ffi_rust_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1002,7 +1056,7 @@ fun ffi_rust_core_rust_future_cancel_i64(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_i64(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Long
 fun ffi_rust_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1010,7 +1064,7 @@ fun ffi_rust_core_rust_future_cancel_f32(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_f32(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Float
 fun ffi_rust_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1018,7 +1072,7 @@ fun ffi_rust_core_rust_future_cancel_f64(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_f64(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Double
 fun ffi_rust_core_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1026,7 +1080,7 @@ fun ffi_rust_core_rust_future_cancel_pointer(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_pointer(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Pointer
 fun ffi_rust_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1034,7 +1088,7 @@ fun ffi_rust_core_rust_future_cancel_rust_buffer(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_rust_buffer(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun ffi_rust_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
 ): Unit
@@ -1042,7 +1096,7 @@ fun ffi_rust_core_rust_future_cancel_void(`handle`: Long,
 ): Unit
 fun ffi_rust_core_rust_future_free_void(`handle`: Long,
 ): Unit
-fun ffi_rust_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+fun ffi_rust_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 
 }
@@ -1061,6 +1115,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_rust_core_checksum_func_copy_path() != 10942.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_rust_core_checksum_func_create_archive() != 59992.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_rust_core_checksum_func_create_file() != 56019.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1068,6 +1125,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_rust_core_checksum_func_delete_path() != 41005.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_func_detect_archive_format() != 34799.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_func_extract_archive() != 56895.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_func_extract_archive_entries() != 55158.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_func_find_archive_conflicts() != 27599.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_func_list_archive_entries() != 54482.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_rust_core_checksum_func_move_path() != 26904.toShort()) {
@@ -1106,6 +1178,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_rust_core_checksum_method_corecache_put() != 8436.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_rust_core_checksum_method_operationprogress_snapshot() != 27019.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_rust_core_checksum_method_searchindex_clear() != 23439.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1122,6 +1197,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_rust_core_checksum_constructor_corecache_new() != 58615.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_rust_core_checksum_constructor_operationprogress_new() != 45339.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_rust_core_checksum_constructor_searchindex_new() != 10775.toShort()) {
@@ -1199,7 +1277,7 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
         }
     }
 
-/** 
+/**
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
@@ -1519,11 +1597,11 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 public interface CancellationTokenInterface {
-    
+
     fun `cancel`()
-    
+
     fun `isCancelled`(): kotlin.Boolean
-    
+
     companion object
 }
 
@@ -1617,15 +1695,15 @@ open class CancellationToken: Disposable, AutoCloseable, CancellationTokenInterf
     }
 
     override fun `cancel`()
-        = 
+        =
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_cancellationtoken_cancel(
         it, _status)
 }
     }
-    
-    
+
+
 
     override fun `isCancelled`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -1637,14 +1715,14 @@ open class CancellationToken: Disposable, AutoCloseable, CancellationTokenInterf
     }
     )
     }
-    
 
-    
 
-    
-    
+
+
+
+
     companion object
-    
+
 }
 
 /**
@@ -1779,15 +1857,15 @@ public object FfiConverterTypeCancellationToken: FfiConverter<CancellationToken,
  * lifetime of the process; it is safe to share across coroutines.
  */
 public interface CoreCacheInterface {
-    
+
     fun `clear`()
-    
+
     fun `get`(`path`: kotlin.String): List<FileEntry>?
-    
+
     fun `invalidate`(`path`: kotlin.String)
-    
+
     fun `put`(`path`: kotlin.String, `entries`: List<FileEntry>)
-    
+
     companion object
 }
 
@@ -1885,15 +1963,15 @@ open class CoreCache: Disposable, AutoCloseable, CoreCacheInterface
     }
 
     override fun `clear`()
-        = 
+        =
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_corecache_clear(
         it, _status)
 }
     }
-    
-    
+
+
 
     override fun `get`(`path`: kotlin.String): List<FileEntry>? {
             return FfiConverterOptionalSequenceTypeFileEntry.lift(
@@ -1905,36 +1983,36 @@ open class CoreCache: Disposable, AutoCloseable, CoreCacheInterface
     }
     )
     }
-    
+
 
     override fun `invalidate`(`path`: kotlin.String)
-        = 
+        =
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_corecache_invalidate(
         it, FfiConverterString.lower(`path`),_status)
 }
     }
-    
-    
+
+
 
     override fun `put`(`path`: kotlin.String, `entries`: List<FileEntry>)
-        = 
+        =
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_corecache_put(
         it, FfiConverterString.lower(`path`),FfiConverterSequenceTypeFileEntry.lower(`entries`),_status)
 }
     }
-    
-    
 
-    
 
-    
-    
+
+
+
+
+
     companion object
-    
+
 }
 
 /**
@@ -2064,20 +2142,263 @@ public object FfiConverterTypeCoreCache: FfiConverter<CoreCache, Pointer> {
 //
 
 
+public interface OperationProgressInterface {
+
+    fun `snapshot`(): ProgressSnapshot
+
+    companion object
+}
+
+open class OperationProgress: Disposable, AutoCloseable, OperationProgressInterface
+{
+
+    constructor(pointer: Pointer) {
+        this.pointer = pointer
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    /**
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noPointer: NoPointer) {
+        this.pointer = null
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+    constructor() :
+        this(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_constructor_operationprogress_new(
+        _status)
+}
+    )
+
+    protected val pointer: Pointer?
+    protected val cleanable: UniffiCleaner.Cleanable
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the pointer being freed concurrently.
+        try {
+            return block(this.uniffiClonePointer())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+        override fun run() {
+            pointer?.let { ptr ->
+                uniffiRustCall { status ->
+                    UniffiLib.INSTANCE.uniffi_rust_core_fn_free_operationprogress(ptr, status)
+                }
+            }
+        }
+    }
+
+    fun uniffiClonePointer(): Pointer {
+        return uniffiRustCall() { status ->
+            UniffiLib.INSTANCE.uniffi_rust_core_fn_clone_operationprogress(pointer!!, status)
+        }
+    }
+
+    override fun `snapshot`(): ProgressSnapshot {
+            return FfiConverterTypeProgressSnapshot.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_method_operationprogress_snapshot(
+        it, _status)
+}
+    }
+    )
+    }
+
+
+
+
+
+
+    companion object
+
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOperationProgress: FfiConverter<OperationProgress, Pointer> {
+
+    override fun lower(value: OperationProgress): Pointer {
+        return value.uniffiClonePointer()
+    }
+
+    override fun lift(value: Pointer): OperationProgress {
+        return OperationProgress(value)
+    }
+
+    override fun read(buf: ByteBuffer): OperationProgress {
+        // The Rust code always writes pointers as 8 bytes, and will
+        // fail to compile if they don't fit.
+        return lift(Pointer(buf.getLong()))
+    }
+
+    override fun allocationSize(value: OperationProgress) = 8UL
+
+    override fun write(value: OperationProgress, buf: ByteBuffer) {
+        // The Rust code always expects pointers written as 8 bytes,
+        // and will fail to compile if they don't fit.
+        buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// to the live Rust struct on the other side of the FFI.
+//
+// Each instance implements core operations for working with the Rust `Arc<T>` and the
+// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque pointer to the underlying Rust struct.
+//     Method calls need to read this pointer from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its pointer should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
+//      before it can pass the pointer over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 /**
  * Session-scoped search index with an internal memory cap.
  */
 public interface SearchIndexInterface {
-    
+
     fun `clear`()
-    
+
     /**
      * Walk `root` recursively, appending metadata to the index.
      * Runs on the calling thread; Kotlin must call this off the UI
      * thread. Individual unreadable directories are skipped.
      */
     fun `discover`(`root`: kotlin.String, `token`: CancellationToken)
-    
+
     /**
      * Fuzzy-search the index. The Matcher instance is reused across
      * calls; only the (cheap) Pattern is rebuilt per query.
@@ -2085,12 +2406,12 @@ public interface SearchIndexInterface {
      * stop early on large indexes.
      */
     fun `search`(`query`: kotlin.String, `limit`: kotlin.UInt, `token`: CancellationToken): List<SearchHit>
-    
+
     /**
      * Progress snapshot for the UI (entry count + completion state).
      */
     fun `status`(): IndexStatus
-    
+
     companion object
 }
 
@@ -2191,34 +2512,34 @@ open class SearchIndex: Disposable, AutoCloseable, SearchIndexInterface
     }
 
     override fun `clear`()
-        = 
+        =
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_searchindex_clear(
         it, _status)
 }
     }
-    
-    
 
-    
+
+
+
     /**
      * Walk `root` recursively, appending metadata to the index.
      * Runs on the calling thread; Kotlin must call this off the UI
      * thread. Individual unreadable directories are skipped.
      */
     @Throws(RustCoreException::class)override fun `discover`(`root`: kotlin.String, `token`: CancellationToken)
-        = 
+        =
     callWithPointer {
     uniffiRustCallWithError(RustCoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_method_searchindex_discover(
         it, FfiConverterString.lower(`root`),FfiConverterTypeCancellationToken.lower(`token`),_status)
 }
     }
-    
-    
 
-    
+
+
+
     /**
      * Fuzzy-search the index. The Matcher instance is reused across
      * calls; only the (cheap) Pattern is rebuilt per query.
@@ -2235,9 +2556,9 @@ open class SearchIndex: Disposable, AutoCloseable, SearchIndexInterface
     }
     )
     }
-    
 
-    
+
+
     /**
      * Progress snapshot for the UI (entry count + completion state).
      */override fun `status`(): IndexStatus {
@@ -2250,14 +2571,14 @@ open class SearchIndex: Disposable, AutoCloseable, SearchIndexInterface
     }
     )
     }
-    
 
-    
 
-    
-    
+
+
+
+
     companion object
-    
+
 }
 
 /**
@@ -2290,27 +2611,110 @@ public object FfiConverterTypeSearchIndex: FfiConverter<SearchIndex, Pointer> {
 
 
 
+data class ArchiveEntry (
+    /**
+     * Normalized path relative to the archive root.
+     */
+    var `name`: kotlin.String,
+    var `isDir`: kotlin.Boolean,
+    var `size`: kotlin.ULong,
+    var `modified`: kotlin.Long
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveEntry: FfiConverterRustBuffer<ArchiveEntry> {
+    override fun read(buf: ByteBuffer): ArchiveEntry {
+        return ArchiveEntry(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveEntry) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`isDir`) +
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterLong.allocationSize(value.`modified`)
+    )
+
+    override fun write(value: ArchiveEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`isDir`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+            FfiConverterLong.write(value.`modified`, buf)
+    }
+}
+
+
+
+data class ExtractionReport (
+    var `extracted`: kotlin.ULong,
+    var `skipped`: kotlin.ULong,
+    var `renamed`: kotlin.ULong,
+    var `bytesWritten`: kotlin.ULong
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExtractionReport: FfiConverterRustBuffer<ExtractionReport> {
+    override fun read(buf: ByteBuffer): ExtractionReport {
+        return ExtractionReport(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ExtractionReport) = (
+            FfiConverterULong.allocationSize(value.`extracted`) +
+            FfiConverterULong.allocationSize(value.`skipped`) +
+            FfiConverterULong.allocationSize(value.`renamed`) +
+            FfiConverterULong.allocationSize(value.`bytesWritten`)
+    )
+
+    override fun write(value: ExtractionReport, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`extracted`, buf)
+            FfiConverterULong.write(value.`skipped`, buf)
+            FfiConverterULong.write(value.`renamed`, buf)
+            FfiConverterULong.write(value.`bytesWritten`, buf)
+    }
+}
+
+
+
 data class FileEntry (
     /**
      * File or folder name (not the full path).
      */
-    var `name`: kotlin.String, 
+    var `name`: kotlin.String,
     /**
      * Full filesystem path of this entry.
      */
-    var `path`: kotlin.String, 
-    var `isDir`: kotlin.Boolean, 
+    var `path`: kotlin.String,
+    var `isDir`: kotlin.Boolean,
     /**
      * Size in bytes; 0 for directories and unreadable entries.
      */
-    var `size`: kotlin.ULong, 
+    var `size`: kotlin.ULong,
     /**
      * Last modification time, Unix seconds; 0 when unknown.
      */
-    var `modified`: kotlin.Long, 
+    var `modified`: kotlin.Long,
     var `category`: FileCategory
 ) {
-    
+
     companion object
 }
 
@@ -2351,11 +2755,11 @@ public object FfiConverterTypeFileEntry: FfiConverterRustBuffer<FileEntry> {
 
 
 data class IndexStatus (
-    var `discovered`: kotlin.UInt, 
-    var `complete`: kotlin.Boolean, 
+    var `discovered`: kotlin.UInt,
+    var `complete`: kotlin.Boolean,
     var `truncated`: kotlin.Boolean
 ) {
-    
+
     companion object
 }
 
@@ -2386,22 +2790,70 @@ public object FfiConverterTypeIndexStatus: FfiConverterRustBuffer<IndexStatus> {
 
 
 
+data class ProgressSnapshot (
+    var `processed`: kotlin.ULong,
+    var `total`: kotlin.ULong,
+    var `bytesDone`: kotlin.ULong,
+    var `bytesTotal`: kotlin.ULong,
+    var `current`: kotlin.String,
+    var `finished`: kotlin.Boolean
+) {
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProgressSnapshot: FfiConverterRustBuffer<ProgressSnapshot> {
+    override fun read(buf: ByteBuffer): ProgressSnapshot {
+        return ProgressSnapshot(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProgressSnapshot) = (
+            FfiConverterULong.allocationSize(value.`processed`) +
+            FfiConverterULong.allocationSize(value.`total`) +
+            FfiConverterULong.allocationSize(value.`bytesDone`) +
+            FfiConverterULong.allocationSize(value.`bytesTotal`) +
+            FfiConverterString.allocationSize(value.`current`) +
+            FfiConverterBoolean.allocationSize(value.`finished`)
+    )
+
+    override fun write(value: ProgressSnapshot, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`processed`, buf)
+            FfiConverterULong.write(value.`total`, buf)
+            FfiConverterULong.write(value.`bytesDone`, buf)
+            FfiConverterULong.write(value.`bytesTotal`, buf)
+            FfiConverterString.write(value.`current`, buf)
+            FfiConverterBoolean.write(value.`finished`, buf)
+    }
+}
+
+
+
 /**
  * One search result. `match_indices` are byte offsets into `name`.
  */
 data class SearchHit (
-    var `name`: kotlin.String, 
-    var `path`: kotlin.String, 
+    var `name`: kotlin.String,
+    var `path`: kotlin.String,
     /**
      * Containing directory, shown under the result row.
      */
-    var `parent`: kotlin.String, 
-    var `isDir`: kotlin.Boolean, 
-    var `category`: FileCategory, 
-    var `score`: kotlin.UInt, 
+    var `parent`: kotlin.String,
+    var `isDir`: kotlin.Boolean,
+    var `category`: FileCategory,
+    var `score`: kotlin.UInt,
     var `matchIndices`: List<kotlin.UInt>
 ) {
-    
+
     companion object
 }
 
@@ -2444,12 +2896,122 @@ public object FfiConverterTypeSearchHit: FfiConverterRustBuffer<SearchHit> {
 
 
 
+
+enum class ArchiveCompression {
+
+    /**
+     * Speed first: ZIP/gzip level 1.
+     */
+    FAST,
+    /**
+     * Balanced: level 6.
+     */
+    BALANCED,
+    /**
+     * Smallest output: level 9.
+     */
+    BEST;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveCompression: FfiConverterRustBuffer<ArchiveCompression> {
+    override fun read(buf: ByteBuffer) = try {
+        ArchiveCompression.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ArchiveCompression) = 4UL
+
+    override fun write(value: ArchiveCompression, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ArchiveFormat {
+
+    ZIP,
+    TAR,
+    TAR_GZ,
+    RAR;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveFormat: FfiConverterRustBuffer<ArchiveFormat> {
+    override fun read(buf: ByteBuffer) = try {
+        ArchiveFormat.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ArchiveFormat) = 4UL
+
+    override fun write(value: ArchiveFormat, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ConflictPolicy {
+
+    /**
+     * Fail instead of silently overwriting.
+     */
+    FAIL,
+    OVERWRITE,
+    SKIP,
+    /**
+     * Keep both by generating a unique name such as "file (1).txt".
+     */
+    RENAME;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConflictPolicy: FfiConverterRustBuffer<ConflictPolicy> {
+    override fun read(buf: ByteBuffer) = try {
+        ConflictPolicy.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ConflictPolicy) = 4UL
+
+    override fun write(value: ConflictPolicy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 /**
  * Categories used by the UI to pick an icon and a label.
  */
 
 enum class FileCategory {
-    
+
     FOLDER,
     IMAGE,
     DOCUMENT,
@@ -2488,73 +3050,97 @@ public object FfiConverterTypeFileCategory: FfiConverterRustBuffer<FileCategory>
 
 
 sealed class RustCoreException: kotlin.Exception() {
-    
+
     class NotFound(
-        
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
     class PermissionDenied(
-        
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
     class Cancelled(
         ) : RustCoreException() {
         override val message
             get() = ""
     }
-    
+
     class InvalidName(
-        
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
     class AlreadyExists(
-        
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
     class NotADirectory(
-        
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
     class LimitReached(
         ) : RustCoreException() {
         override val message
             get() = ""
     }
-    
-    class Io(
-        
+
+    class Archive(
+
         val v1: kotlin.String
         ) : RustCoreException() {
         override val message
             get() = "v1=${ v1 }"
     }
-    
+
+    class PasswordProtected(
+
+        val v1: kotlin.String
+        ) : RustCoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+
+    class UnsafeArchive(
+
+        val v1: kotlin.String
+        ) : RustCoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+
+    class Io(
+
+        val v1: kotlin.String
+        ) : RustCoreException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<RustCoreException> {
         override fun lift(error_buf: RustBuffer.ByValue): RustCoreException = FfiConverterTypeRustCoreError.lift(error_buf)
     }
 
-    
+
 }
 
 /**
@@ -2562,7 +3148,7 @@ sealed class RustCoreException: kotlin.Exception() {
  */
 public object FfiConverterTypeRustCoreError : FfiConverterRustBuffer<RustCoreException> {
     override fun read(buf: ByteBuffer): RustCoreException {
-        
+
 
         return when(buf.getInt()) {
             1 -> RustCoreException.NotFound(
@@ -2582,7 +3168,16 @@ public object FfiConverterTypeRustCoreError : FfiConverterRustBuffer<RustCoreExc
                 FfiConverterString.read(buf),
                 )
             7 -> RustCoreException.LimitReached()
-            8 -> RustCoreException.Io(
+            8 -> RustCoreException.Archive(
+                FfiConverterString.read(buf),
+                )
+            9 -> RustCoreException.PasswordProtected(
+                FfiConverterString.read(buf),
+                )
+            10 -> RustCoreException.UnsafeArchive(
+                FfiConverterString.read(buf),
+                )
+            11 -> RustCoreException.Io(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2623,6 +3218,21 @@ public object FfiConverterTypeRustCoreError : FfiConverterRustBuffer<RustCoreExc
             is RustCoreException.LimitReached -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+            )
+            is RustCoreException.Archive -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
+            is RustCoreException.PasswordProtected -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
+            is RustCoreException.UnsafeArchive -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
             )
             is RustCoreException.Io -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -2667,8 +3277,23 @@ public object FfiConverterTypeRustCoreError : FfiConverterRustBuffer<RustCoreExc
                 buf.putInt(7)
                 Unit
             }
-            is RustCoreException.Io -> {
+            is RustCoreException.Archive -> {
                 buf.putInt(8)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is RustCoreException.PasswordProtected -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is RustCoreException.UnsafeArchive -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is RustCoreException.Io -> {
+                buf.putInt(11)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
@@ -2681,7 +3306,7 @@ public object FfiConverterTypeRustCoreError : FfiConverterRustBuffer<RustCoreExc
 
 
 enum class SortKey {
-    
+
     NAME_ASC,
     NAME_DESC,
     MODIFIED_NEWEST_FIRST,
@@ -2712,6 +3337,38 @@ public object FfiConverterTypeSortKey: FfiConverterRustBuffer<SortKey> {
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
 
 
 
@@ -2769,6 +3426,62 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeArchiveEntry: FfiConverterRustBuffer<List<ArchiveEntry>> {
+    override fun read(buf: ByteBuffer): List<ArchiveEntry> {
+        val len = buf.getInt()
+        return List<ArchiveEntry>(len) {
+            FfiConverterTypeArchiveEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ArchiveEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeArchiveEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ArchiveEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeArchiveEntry.write(it, buf)
         }
     }
 }
@@ -2839,7 +3552,19 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
+
+        /**
+         * Create a ZIP/TAR/TAR.GZ archive from one or more files/folders.
+         */
+    @Throws(RustCoreException::class) fun `createArchive`(`archivePath`: kotlin.String, `sources`: List<kotlin.String>, `format`: ArchiveFormat, `compression`: ArchiveCompression, `token`: CancellationToken, `progress`: OperationProgress)
+        =
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_create_archive(
+        FfiConverterString.lower(`archivePath`),FfiConverterSequenceString.lower(`sources`),FfiConverterTypeArchiveFormat.lower(`format`),FfiConverterTypeArchiveCompression.lower(`compression`),FfiConverterTypeCancellationToken.lower(`token`),FfiConverterTypeOperationProgress.lower(`progress`),_status)
+}
+
+
 
         /**
          * Create an empty file in `parent`.
@@ -2852,7 +3577,7 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Create a folder in `parent`.
@@ -2865,19 +3590,84 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Permanently delete a file or folder tree.
          */
     @Throws(RustCoreException::class) fun `deletePath`(`path`: kotlin.String, `isDir`: kotlin.Boolean, `token`: CancellationToken)
-        = 
+        =
     uniffiRustCallWithError(RustCoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_func_delete_path(
         FfiConverterString.lower(`path`),FfiConverterBoolean.lower(`isDir`),FfiConverterTypeCancellationToken.lower(`token`),_status)
 }
-    
-    
+
+
+
+        /**
+         * Detect an archive format from its signature (with extension fallback).
+         */
+    @Throws(RustCoreException::class) fun `detectArchiveFormat`(`path`: kotlin.String): ArchiveFormat {
+            return FfiConverterTypeArchiveFormat.lift(
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_detect_archive_format(
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+
+
+        /**
+         * Extract a whole archive into `dest_dir`.
+         */
+    @Throws(RustCoreException::class) fun `extractArchive`(`archivePath`: kotlin.String, `destDir`: kotlin.String, `policy`: ConflictPolicy, `password`: kotlin.String?, `token`: CancellationToken, `progress`: OperationProgress): ExtractionReport {
+            return FfiConverterTypeExtractionReport.lift(
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_extract_archive(
+        FfiConverterString.lower(`archivePath`),FfiConverterString.lower(`destDir`),FfiConverterTypeConflictPolicy.lower(`policy`),FfiConverterOptionalString.lower(`password`),FfiConverterTypeCancellationToken.lower(`token`),FfiConverterTypeOperationProgress.lower(`progress`),_status)
+}
+    )
+    }
+
+
+        /**
+         * Extract selected archive entries (names relative to archive root).
+         */
+    @Throws(RustCoreException::class) fun `extractArchiveEntries`(`archivePath`: kotlin.String, `destDir`: kotlin.String, `entries`: List<kotlin.String>, `policy`: ConflictPolicy, `password`: kotlin.String?, `token`: CancellationToken, `progress`: OperationProgress): ExtractionReport {
+            return FfiConverterTypeExtractionReport.lift(
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_extract_archive_entries(
+        FfiConverterString.lower(`archivePath`),FfiConverterString.lower(`destDir`),FfiConverterSequenceString.lower(`entries`),FfiConverterTypeConflictPolicy.lower(`policy`),FfiConverterOptionalString.lower(`password`),FfiConverterTypeCancellationToken.lower(`token`),FfiConverterTypeOperationProgress.lower(`progress`),_status)
+}
+    )
+    }
+
+
+        /**
+         * Find entry names that would collide with existing paths in `dest_dir`.
+         */
+    @Throws(RustCoreException::class) fun `findArchiveConflicts`(`archivePath`: kotlin.String, `destDir`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_find_archive_conflicts(
+        FfiConverterString.lower(`archivePath`),FfiConverterString.lower(`destDir`),_status)
+}
+    )
+    }
+
+
+        /**
+         * List archive entries without extracting file contents.
+         */
+    @Throws(RustCoreException::class) fun `listArchiveEntries`(`path`: kotlin.String, `token`: CancellationToken): List<ArchiveEntry> {
+            return FfiConverterSequenceTypeArchiveEntry.lift(
+    uniffiRustCallWithError(RustCoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_rust_core_fn_func_list_archive_entries(
+        FfiConverterString.lower(`path`),FfiConverterTypeCancellationToken.lower(`token`),_status)
+}
+    )
+    }
+
 
         /**
          * Move a file or folder tree into `dest_parent`.
@@ -2890,7 +3680,7 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Create a search index with a bounded in-memory entry cap.
@@ -2902,7 +3692,7 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Rename an entry inside `parent`.
@@ -2915,7 +3705,7 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Scan a single directory (lazy, non-recursive, cancellable).
@@ -2928,7 +3718,7 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Sort a listing by the given key. Pure metadata operation,
@@ -2942,18 +3732,18 @@ public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<Sea
 }
     )
     }
-    
+
 
         /**
          * Validate a filename before it reaches the Rust core.
          */
     @Throws(RustCoreException::class) fun `validateFilename`(`name`: kotlin.String)
-        = 
+        =
     uniffiRustCallWithError(RustCoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_rust_core_fn_func_validate_filename(
         FfiConverterString.lower(`name`),_status)
 }
-    
-    
+
+
 
 

@@ -4,7 +4,8 @@ A lightweight, offline Android file manager focused on speed, simplicity and a
 one-handed experience.
 
 - **Rust core** (`rust-core/`): filesystem enumeration, classification, natural
-  sorting, fuzzy search, and file operations.
+  sorting, fuzzy search, file operations, and safe archive management
+  (ZIP/TAR/TAR.GZ create + extract, RAR4/RAR5 extract).
 - **Kotlin + Jetpack Compose** (`app/`): Android UI, permissions, lifecycle,
   intents, and the Rust bridge (Mozilla UniFFI).
 - **No network, no analytics, no ads, no background services.**
@@ -50,6 +51,8 @@ app/src/main/kotlin/com/offline/filemanager/
 
 rust-core/src/
 ├── lib.rs          UniFFI exports
+├── archive/        format detection, safety, ZIP/TAR/GZIP/RAR backends,
+│                   streaming create/extract, progress
 ├── scanner.rs      lazy single-directory scan + bounded LRU cache
 ├── entry.rs        FFI metadata record
 ├── file_types.rs   extension-based classification
@@ -75,6 +78,11 @@ rust-core/src/
 - Nucleo's matcher is reused; queries are debounced (140 ms) and stale searches
   are cancelled through Rust cancellation tokens.
 - Compose `LazyColumn` uses stable path keys; rows are rendered lazily.
+- Archive operations stream with 64 KB buffers, never load whole archives into
+  RAM, enforce entry-count/size/storage limits, stage files as temp siblings,
+  and check the cooperative cancellation token between chunks. ZIP defaults to
+  DEFLATE level 1, uses Stored for already-compressed media/archives, and skips
+  symlinks during creation/extraction.
 - Release builds use LTO, single codegen unit, stripping, R8 and resource
   shrinking.
 
@@ -100,8 +108,9 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 GitHub Actions (`.github/workflows/build.yml`) runs the same steps and uploads
 that release APK as a workflow artifact.
 
-The release build is ~3 MB: R8 removes unused code, resources are shrunk, and
-the Rust library is LTO-optimized and stripped. The debug APK (~23 MB) is only
+The release APK with archive support is ~7.7 MB (the arm64 Rust library is
+~4.8 MB, up from ~0.6 MB before archive backends). R8 removes unused code,
+resources are shrunk, and the Rust library is LTO-optimized and stripped. The debug APK (~23 MB) is only
 for local development — it is unminified and carries debug metadata, which is
 also why debug scrolling is noticeably slower than release. The CI release
 artifact is signed with the standard debug keystore so it can be installed
@@ -133,20 +142,46 @@ cargo run --bin uniffi-bindgen -- generate \
   default).
 - The bottom-right `+` expands into a compact diagonal fan with **Search** and
   **Create**. Tap outside or press Back to close it.
-- Swipe a row right-to-left starting in the right half of the row (or
-  long-press) to open the contextual action sheet: the row follows your finger
-  and reveals an Actions background, then opens a sheet with a fixed header,
-  scrollable one-column action list and centered fixed Delete button. Limiting
-  the swipe zone keeps vertical scrolling from accidentally opening the sheet.
+- **Long-press** enters multi-selection mode and selects the item. The header
+  becomes a compact selection bar with **Select all / Deselect all**, the
+  selected count, and a close button. Tap items to toggle them; Back or close
+  exits selection mode.
+- **Swipe left** (starting in the right half of a row) opens the individual
+  contextual sheet. In selection mode, swiping left on a selected row opens the
+  batch sheet (Compress / Move / Delete); swiping an unselected row never runs
+  batch actions. Swipe right does nothing. Long-press and swipe are independent
+  gestures and do not trigger each other.
+- **Compress** works on one folder/file or multiple selected items. ZIP (default,
+  Fast level 1), TAR (uncompressed) and TAR.GZ are supported, created in the
+  current directory with progress and Cancel.
+- Archive files (ZIP, TAR, TAR.GZ, RAR) expose **Browse archive**, **Extract
+  here**, and **Extract to…**. Extraction detects the format by signature,
+  never silently overwrites (conflict dialog: Replace / Keep both / Skip),
+  rejects traversal/absolute paths and symlinks, and reports progress.
+- Batch Move uses the in-app folder picker, refuses moving a folder into itself,
+  and reports partial failures by item.
 - Delete always asks for explicit confirmation and is permanent — there is no
-  recycle bin.
+  recycle bin. Batch delete shows the selected count and lists any failed items.
 - Search scans shared storage on demand and ranks filename matches with Nucleo.
   Selecting a folder navigates into it; selecting a file opens its containing
   folder and highlights the file.
 
+## Archive notes and licensing
+
+- RAR extraction uses `unrar-rs` (pure Rust, `crypto-rust` backend). RAR
+  creation is intentionally unsupported. The required UnRAR license notice is
+  distributed with the app at
+  `app/src/main/assets/licenses/unrar-rs-LICENSE.txt`.
+- Archive limits: 100,000 entries, 4 GiB per extracted file, 8 GiB total per
+  extraction, plus a free-space check before extraction.
+- Host unit tests cover ZIP/TAR/TAR.GZ round trips, Unicode names, empty
+  folders, RAR4 stored extraction, traversal rejection, conflict policies,
+  selected-entry extraction, corruption detection, cancellation, and ZIP
+  stored-method selection. On-device throughput/memory benchmarks were not
+  available in this build environment.
+
 ## Future expansion
 
 The capability-based action system (`ActionCapability`) and `FileSystemGateway`
-boundary leave room for an archive engine, viewers, storage analyzer, checksums,
-duplicate detection and bookmarks without redesigning the explorer. Those
-features and their dependencies are intentionally not included yet.
+boundary leave room for viewers, storage analyzer, checksums, duplicate
+detection and bookmarks without redesigning the explorer.
