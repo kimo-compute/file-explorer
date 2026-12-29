@@ -1,0 +1,140 @@
+# File Manager
+
+A lightweight, offline Android file manager focused on speed, simplicity and a
+one-handed experience.
+
+- **Rust core** (`rust-core/`): filesystem enumeration, classification, natural
+  sorting, fuzzy search, and file operations.
+- **Kotlin + Jetpack Compose** (`app/`): Android UI, permissions, lifecycle,
+  intents, and the Rust bridge (Mozilla UniFFI).
+- **No network, no analytics, no ads, no background services.**
+
+## Why `MANAGE_EXTERNAL_STORAGE`?
+
+A local file manager must browse, search, create, rename, move, copy and delete
+files anywhere in the user's shared storage — not just one folder picked through
+the Storage Access Framework. On Android 11+ that direct filesystem access is
+provided by the `MANAGE_EXTERNAL_STORAGE` permission.
+
+The app:
+
+- Explains the permission on a dedicated screen before asking.
+- Opens the per-app **All files access** Android Settings screen.
+- Re-checks permission status on every resume and handles revocation by
+  cancelling work and returning to the permission screen.
+- Resolves the shared storage root through Android APIs
+  (`Environment.getExternalStorageDirectory()`), never a hardcoded path.
+- Never accesses other apps' private directories.
+
+The filesystem boundary is a Kotlin interface (`FileSystemGateway`), so a
+Storage Access Framework adapter can be introduced later without changing the
+UI.
+
+## Architecture
+
+```text
+app/src/main/kotlin/com/offline/filemanager/
+├── MainActivity.kt              permission gate, explorer/search switching
+├── FileManagerApp.kt            process-wide gateway (cache + search index)
+├── platform/
+│   ├── StorageRoot.kt           resolves shared storage root
+│   ├── FileSystemGateway.kt     Kotlin/Rust boundary interface
+│   ├── RustFileSystemGateway.kt UniFFI-backed implementation
+│   └── FileOpener.kt            FileProvider content URIs for open/share
+├── permissions/                 permission check, settings intent, UI
+└── ui/
+    ├── explorer/                explorer screen, ViewModel, action sheet, dialogs
+    ├── search/                  fuzzy search screen + ViewModel
+    ├── components/              file-type icons, formatting
+    └── theme/                   black/white/grey Material 3 theme
+
+rust-core/src/
+├── lib.rs          UniFFI exports
+├── scanner.rs      lazy single-directory scan + bounded LRU cache
+├── entry.rs        FFI metadata record
+├── file_types.rs   extension-based classification
+├── sorting.rs      natural + metadata sorting
+├── search.rs       Nucleo fuzzy search + on-demand discovery
+├── operations.rs   create/rename/copy/move/delete with validation
+├── cancellation.rs cooperative cancellation token
+└── errors.rs       typed Rust errors
+```
+
+### Performance decisions
+
+- Normal browsing reads only the current directory with `std::fs::read_dir`;
+  it never recurses, never reads file contents, never computes folder sizes and
+  never follows symlinks.
+- Metadata is fetched once per entry and all sorting operates on that metadata.
+- Recent directory listings live in a bounded Rust LRU cache (32 directories).
+  Returning to a parent shows the cached listing immediately and refreshes it in
+  the background.
+- Full-storage search discovery runs only when search is first opened. It is
+  cancellable, capped at 20,000 entries, and reused for the session. Mutations
+  clear it so results stay accurate.
+- Nucleo's matcher is reused; queries are debounced (140 ms) and stale searches
+  are cancelled through Rust cancellation tokens.
+- Compose `LazyColumn` uses stable path keys; rows are rendered lazily.
+- Release builds use LTO, single codegen unit, stripping, R8 and resource
+  shrinking.
+
+## Building
+
+Requirements: JDK 17, Android SDK (platform 35, build-tools 35.0.0, NDK 27),
+Rust with the `aarch64-linux-android` target, and `cargo-ndk`.
+
+```bash
+# 1. Test the Rust core (Linux)
+cargo test --manifest-path rust-core/Cargo.toml
+
+# 2. Cross-compile the Rust core for ARM64 Android
+cd rust-core
+cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+cd ..
+
+# 3. Build the APK
+./gradlew assembleDebug
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+GitHub Actions (`.github/workflows/build.yml`) runs the same steps and uploads
+the APK as a workflow artifact.
+
+### Regenerating UniFFI Kotlin bindings
+
+Bindings are checked in at `app/src/main/kotlin/uniffi/rust_core/rust_core.kt`.
+After changing exported Rust APIs:
+
+```bash
+cargo build --manifest-path rust-core/Cargo.toml
+cd rust-core
+cargo run --bin uniffi-bindgen -- generate \
+  --library target/debug/librust_core.so \
+  --language kotlin \
+  --out-dir ../app/src/main/kotlin
+```
+
+## Using the app
+
+- Launch opens **Internal Storage** every time; the last directory is not
+  remembered.
+- Tap a folder to open it; tap a file to hand it to another app via a
+  FileProvider content URI with a temporary read grant.
+- Use the sort control in the header for name, date, size, type or extension
+  sorting (folders first, natural ordering such as `file2` before `file10`).
+- The bottom-right `+` expands into a compact diagonal fan with **Search** and
+  **Create**. Tap outside or press Back to close it.
+- Swipe a row right-to-left (or long-press) to open the contextual action sheet:
+  fixed header, scrollable one-column action list, fixed Delete at the bottom.
+- Delete always asks for explicit confirmation and is permanent — there is no
+  recycle bin.
+- Search scans shared storage on demand and ranks filename matches with Nucleo.
+  Selecting a folder navigates into it; selecting a file opens its containing
+  folder and highlights the file.
+
+## Future expansion
+
+The capability-based action system (`ActionCapability`) and `FileSystemGateway`
+boundary leave room for an archive engine, viewers, storage analyzer, checksums,
+duplicate detection and bookmarks without redesigning the explorer. Those
+features and their dependencies are intentionally not included yet.

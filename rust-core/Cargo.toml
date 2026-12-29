@@ -1,0 +1,25 @@
+[package]
+name = "rust_core"
+version = "0.1.0"
+edition = "2021"
+description = "Offline file manager core: scanning, sorting, search, operations"
+
+[lib]
+name = "rust_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+uniffi = { version = "0.29", features = ["cli"] }
+nucleo = "0.5"
+thiserror = "2"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+
+[profile.release]
+lto = true
+strip = true
+opt-level = 3
+codegen-units = 1
+panic = "abort"

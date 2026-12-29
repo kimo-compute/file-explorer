@@ -1,0 +1,48 @@
+package com.offline.filemanager.platform
+
+import uniffi.rust_core.CancellationToken
+import uniffi.rust_core.FileEntry
+import uniffi.rust_core.SearchIndex
+import uniffi.rust_core.SortKey
+
+/**
+ * Narrow boundary between the Android layer and the Rust filesystem core.
+ *
+ * Keeping this as an interface makes the storage backend replaceable
+ * (for example with a Storage Access Framework adapter later) without
+ * touching the UI or ViewModels.
+ */
+interface FileSystemGateway {
+    val rootPath: String
+
+    fun scanDirectory(path: String, token: CancellationToken): List<FileEntry>
+
+    fun sortEntries(entries: List<FileEntry>, key: SortKey, dirsFirst: Boolean): List<FileEntry>
+
+    fun validateFilename(name: String)
+
+    fun createFolder(parent: String, name: String): FileEntry
+
+    fun createFile(parent: String, name: String): FileEntry
+
+    fun renameEntry(parent: String, oldName: String, newName: String): FileEntry
+
+    fun deletePath(path: String, isDir: Boolean, token: CancellationToken)
+
+    fun copyPath(source: String, destParent: String, token: CancellationToken): FileEntry
+
+    fun movePath(source: String, destParent: String, token: CancellationToken): FileEntry
+
+    fun cacheGet(path: String): List<FileEntry>?
+
+    fun cachePut(path: String, entries: List<FileEntry>)
+
+    fun cacheInvalidate(path: String)
+
+    fun cacheClear()
+
+    fun searchIndex(): SearchIndex
+
+    /** Drop the session search collection after a filesystem mutation. */
+    fun invalidateSearch()
+}
