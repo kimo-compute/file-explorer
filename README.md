@@ -96,9 +96,16 @@ cd ..
 ./gradlew assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 GitHub Actions (`.github/workflows/build.yml`) runs the same steps and uploads
-the APK as a workflow artifact.
+that release APK as a workflow artifact.
+
+The release build is ~3 MB: R8 removes unused code, resources are shrunk, and
+the Rust library is LTO-optimized and stripped. The debug APK (~23 MB) is only
+for local development — it is unminified and carries debug metadata, which is
+also why debug scrolling is noticeably slower than release. The CI release
+artifact is signed with the standard debug keystore so it can be installed
+directly; replace that with a real release keystore for store distribution.
 
 ### Regenerating UniFFI Kotlin bindings
 
@@ -122,10 +129,14 @@ cargo run --bin uniffi-bindgen -- generate \
   FileProvider content URI with a temporary read grant.
 - Use the sort control in the header for name, date, size, type or extension
   sorting (folders first, natural ordering such as `file2` before `file10`).
+  The same menu has a **Show hidden files** checkbox (hidden files are off by
+  default).
 - The bottom-right `+` expands into a compact diagonal fan with **Search** and
   **Create**. Tap outside or press Back to close it.
-- Swipe a row right-to-left (or long-press) to open the contextual action sheet:
-  fixed header, scrollable one-column action list, fixed Delete at the bottom.
+- Swipe a row right-to-left starting in the rightmost 30% of the row (or
+  long-press) to open the contextual action sheet: fixed header, scrollable
+  one-column action list, centered fixed Delete button at the bottom. Limiting
+  the swipe zone keeps vertical scrolling from accidentally opening the sheet.
 - Delete always asks for explicit confirmation and is permanent — there is no
   recycle bin.
 - Search scans shared storage on demand and ranks filename matches with Nucleo.

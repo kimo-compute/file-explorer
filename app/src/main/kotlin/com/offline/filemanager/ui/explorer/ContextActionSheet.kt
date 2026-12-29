@@ -1,6 +1,7 @@
 package com.offline.filemanager.ui.explorer
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -110,12 +111,12 @@ fun ContextActionSheet(
 
             HorizontalDivider(color = Hairline)
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onAction(ActionCapability.DELETE) }
                     .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Delete permanently",

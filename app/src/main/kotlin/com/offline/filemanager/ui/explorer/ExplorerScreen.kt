@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +37,11 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,11 +50,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -86,7 +85,6 @@ import kotlinx.coroutines.launch
 import uniffi.rust_core.FileEntry
 import uniffi.rust_core.SortKey
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExplorerScreen(
     viewModel: ExplorerViewModel,
@@ -180,6 +178,7 @@ fun ExplorerScreen(
                     rootPath = rootPath,
                     onNavigateUp = viewModel::navigateUp,
                     onSortSelected = viewModel::setSortKey,
+                    onShowHiddenToggle = viewModel::setShowHidden,
                 )
             },
         ) { padding ->
@@ -445,6 +444,7 @@ private fun ExplorerHeader(
     rootPath: String,
     onNavigateUp: () -> Unit,
     onSortSelected: (SortKey) -> Unit,
+    onShowHiddenToggle: (Boolean) -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
@@ -532,13 +532,33 @@ private fun ExplorerHeader(
                             },
                         )
                     }
+                    HorizontalDivider(color = Hairline)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Show hidden files",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                        onClick = {
+                            sortMenuExpanded = false
+                            onShowHiddenToggle(!state.showHidden)
+                        },
+                        leadingIcon = {
+                            Checkbox(
+                                checked = state.showHidden,
+                                onCheckedChange = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EntryRow(
     entry: FileEntry,
@@ -546,71 +566,71 @@ private fun EntryRow(
     onClick: () -> Unit,
     onOpenActions: () -> Unit,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onOpenActions()
-            }
-            // Never remove the row from the list; the sheet handles actions.
-            false
-        },
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
-    )
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Text(
-                    text = "Actions",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                )
-            }
-        },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    if (highlighted) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.background,
-                )
-                .combinedClickable(onClick = onClick, onLongClick = onOpenActions)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FileTypeIcon(
-                category = entry.category,
-                modifier = Modifier.size(28.dp),
-                tint = if (entry.isDir) TextPrimary else TextSecondary,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (highlighted) MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.background,
             )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = entry.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = secondaryInfo(entry),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            .combinedClickable(onClick = onClick, onLongClick = onOpenActions)
+            .pointerInput(entry.path) {
+                // Only accept a right-to-left swipe that begins in the
+                // rightmost 30% of the row. Vertical scrolling is untouched
+                // because the detector waits for horizontal touch slop.
+                val zoneStart = 0.70f
+                val triggerDistance = 48.dp.toPx()
+                var dragStartX = 0f
+                var draggedLeft = 0f
+                var fired = false
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragStartX = offset.x
+                        draggedLeft = 0f
+                        fired = false
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (fired || dragStartX < size.width * zoneStart) {
+                            return@detectHorizontalDragGestures
+                        }
+                        if (dragAmount < 0f) {
+                            draggedLeft += -dragAmount
+                            if (draggedLeft >= triggerDistance) {
+                                fired = true
+                                change.consume()
+                                onOpenActions()
+                            }
+                        } else {
+                            draggedLeft = 0f
+                        }
+                    },
                 )
             }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FileTypeIcon(
+            category = entry.category,
+            modifier = Modifier.size(28.dp),
+            tint = if (entry.isDir) TextPrimary else TextSecondary,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = secondaryInfo(entry),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

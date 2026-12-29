@@ -24,6 +24,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // CI artifact is signed with the standard debug keystore so it is
+            // directly installable. Replace with a real release keystore for
+            // store distribution.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

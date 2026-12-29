@@ -26,6 +26,7 @@ data class ExplorerUiState(
     val currentPath: String = "",
     val entries: List<FileEntry> = emptyList(),
     val sortKey: SortKey = SortKey.NAME_ASC,
+    val showHidden: Boolean = false,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -93,14 +94,40 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(sortKey = key) }
         val raw = rawEntries
         val seq = loadSeq
+        val showHidden = _state.value.showHidden
         viewModelScope.launch {
             val sorted = withContext(Dispatchers.Default) {
-                gateway.sortEntries(raw, key, dirsFirst = true)
+                visibleAndSorted(raw, key, showHidden)
             }
             if (seq == loadSeq) {
                 _state.update { it.copy(entries = sorted) }
             }
         }
+    }
+
+    fun setShowHidden(show: Boolean) {
+        if (_state.value.showHidden == show) return
+        _state.update { it.copy(showHidden = show) }
+        val raw = rawEntries
+        val seq = loadSeq
+        val sortKey = _state.value.sortKey
+        viewModelScope.launch {
+            val sorted = withContext(Dispatchers.Default) {
+                visibleAndSorted(raw, sortKey, show)
+            }
+            if (seq == loadSeq) {
+                _state.update { it.copy(entries = sorted) }
+            }
+        }
+    }
+
+    private fun visibleAndSorted(
+        raw: List<FileEntry>,
+        sortKey: SortKey,
+        showHidden: Boolean,
+    ): List<FileEntry> {
+        val visible = if (showHidden) raw else raw.filterNot { it.name.startsWith(".") }
+        return gateway.sortEntries(visible, sortKey, dirsFirst = true)
     }
 
     private fun loadDirectory(path: String, highlightPath: String? = null) {
@@ -129,8 +156,9 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
             if (cached != null) {
                 rawEntries = cached
                 val sortKey = _state.value.sortKey
+                val showHidden = _state.value.showHidden
                 val sorted = withContext(Dispatchers.Default) {
-                    gateway.sortEntries(cached, sortKey, dirsFirst = true)
+                    visibleAndSorted(cached, sortKey, showHidden)
                 }
                 if (seq != loadSeq) return@launch
                 _state.update {
@@ -152,8 +180,9 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
                 if (seq != loadSeq) return@launch
                 rawEntries = raw
                 val sortKey = _state.value.sortKey
+                val showHidden = _state.value.showHidden
                 val sorted = withContext(Dispatchers.Default) {
-                    gateway.sortEntries(raw, sortKey, dirsFirst = true)
+                    visibleAndSorted(raw, sortKey, showHidden)
                 }
                 if (seq != loadSeq) return@launch
                 _state.update {
