@@ -43,7 +43,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +60,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,12 +72,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,16 +88,20 @@ import com.offline.filemanager.platform.FileOpener
 import com.offline.filemanager.ui.components.FileTypeIcon
 import com.offline.filemanager.ui.components.displayPath
 import com.offline.filemanager.ui.components.folderName
+import com.offline.filemanager.ui.components.formatGigabytes
 import com.offline.filemanager.ui.components.secondaryInfo
 import com.offline.filemanager.ui.components.sortLabel
 import com.offline.filemanager.ui.components.sortShortLabel
+import com.offline.filemanager.ui.theme.Accent
 import com.offline.filemanager.ui.theme.Hairline
+import com.offline.filemanager.ui.theme.SurfaceRaised
 import com.offline.filemanager.ui.theme.TextPrimary
 import com.offline.filemanager.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 import uniffi.rust_core.FileEntry
 import uniffi.rust_core.SortKey
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExplorerScreen(
     viewModel: ExplorerViewModel,
@@ -100,6 +113,9 @@ fun ExplorerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberTopAppBarState(),
+    )
 
     var expanded by remember { mutableStateOf(false) }
     var sheetEntry by remember { mutableStateOf<FileEntry?>(null) }
@@ -111,6 +127,13 @@ fun ExplorerScreen(
     var transferRequest by remember { mutableStateOf<TransferRequest?>(null) }
 
     LaunchedEffect(Unit) { viewModel.start() }
+
+    LaunchedEffect(state.currentPath) {
+        scrollBehavior.state.heightOffset = 0f
+        if (state.highlightedPath == null) {
+            listState.scrollToItem(0)
+        }
+    }
 
     LaunchedEffect(state.error, state.entries) {
         val error = state.error
@@ -177,13 +200,22 @@ fun ExplorerScreen(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                ExplorerHeader(
-                    state = state,
-                    rootPath = rootPath,
-                    onNavigateUp = viewModel::navigateUp,
-                    onSortSelected = viewModel::setSortKey,
-                    onShowHiddenToggle = viewModel::setShowHidden,
-                )
+                if (state.currentPath == rootPath) {
+                    RootLargeHeader(
+                        state = state,
+                        scrollBehavior = scrollBehavior,
+                        onSortSelected = viewModel::setSortKey,
+                        onShowHiddenToggle = viewModel::setShowHidden,
+                    )
+                } else {
+                    ExplorerHeader(
+                        state = state,
+                        rootPath = rootPath,
+                        onNavigateUp = viewModel::navigateUp,
+                        onSortSelected = viewModel::setSortKey,
+                        onShowHiddenToggle = viewModel::setShowHidden,
+                    )
+                }
             },
         ) { padding ->
             Box(
@@ -213,7 +245,15 @@ fun ExplorerScreen(
                     else -> {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (state.currentPath == rootPath) {
+                                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             contentPadding = PaddingValues(bottom = 140.dp),
                         ) {
                             items(state.entries, key = { it.path }) { entry ->
@@ -442,6 +482,76 @@ fun ExplorerScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RootLargeHeader(
+    state: ExplorerUiState,
+    scrollBehavior: TopAppBarScrollBehavior,
+    onSortSelected: (SortKey) -> Unit,
+    onShowHiddenToggle: (Boolean) -> Unit,
+) {
+    LargeTopAppBar(
+        title = {
+            val titleStyle = LocalTextStyle.current
+            val appFont = MaterialTheme.typography.titleLarge.fontFamily
+            // LargeTopAppBar renders the title twice (expanded and compact);
+            // the compact title style has a smaller font size.
+            val isLargeTitle = titleStyle.fontSize.value >= 25f
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Internal Storage",
+                    style = titleStyle.copy(
+                        fontFamily = appFont,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isLargeTitle) {
+                    val stats = state.storageStats
+                    if (stats != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${formatGigabytes(stats.usedBytes)} used · " +
+                                "${formatGigabytes(stats.freeBytes)} free",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = appFont),
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { stats.usedFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = Accent,
+                            trackColor = SurfaceRaised,
+                        )
+                    }
+                }
+            }
+        },
+        actions = {
+            SortMenuButton(
+                state = state,
+                onSortSelected = onSortSelected,
+                onShowHiddenToggle = onShowHiddenToggle,
+            )
+        },
+        expandedHeight = 160.dp,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = TextPrimary,
+            actionIconContentColor = TextPrimary,
+        ),
+        scrollBehavior = scrollBehavior,
+    )
+}
+
 @Composable
 private fun ExplorerHeader(
     state: ExplorerUiState,
@@ -450,8 +560,6 @@ private fun ExplorerHeader(
     onSortSelected: (SortKey) -> Unit,
     onShowHiddenToggle: (Boolean) -> Unit,
 ) {
-    var sortMenuExpanded by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -492,73 +600,88 @@ private fun ExplorerHeader(
                 )
             }
 
-            Box {
-                TextButton(onClick = { sortMenuExpanded = true }) {
-                    Text(
-                        text = sortShortLabel(state.sortKey),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Sort",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = sortMenuExpanded,
-                    onDismissRequest = { sortMenuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    SortKey.values().forEach { key ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = sortLabel(key),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
-                            onClick = {
-                                sortMenuExpanded = false
-                                onSortSelected(key)
-                            },
-                            trailingIcon = if (key == state.sortKey) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+            SortMenuButton(
+                state = state,
+                onSortSelected = onSortSelected,
+                onShowHiddenToggle = onShowHiddenToggle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortMenuButton(
+    state: ExplorerUiState,
+    onSortSelected: (SortKey) -> Unit,
+    onShowHiddenToggle: (Boolean) -> Unit,
+) {
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { sortMenuExpanded = true }) {
+            Text(
+                text = sortShortLabel(state.sortKey),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Sort",
+                tint = TextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = sortMenuExpanded,
+            onDismissRequest = { sortMenuExpanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            SortKey.values().forEach { key ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = sortLabel(key),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                    }
-                    HorizontalDivider(color = Hairline)
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Show hidden files",
-                                style = MaterialTheme.typography.bodyMedium,
+                    },
+                    onClick = {
+                        sortMenuExpanded = false
+                        onSortSelected(key)
+                    },
+                    trailingIcon = if (key == state.sortKey) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
-                        },
-                        onClick = {
-                            sortMenuExpanded = false
-                            onShowHiddenToggle(!state.showHidden)
-                        },
-                        leadingIcon = {
-                            Checkbox(
-                                checked = state.showHidden,
-                                onCheckedChange = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                    )
-                }
+                        }
+                    } else {
+                        null
+                    },
+                )
             }
+            HorizontalDivider(color = Hairline)
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Show hidden files",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                onClick = {
+                    sortMenuExpanded = false
+                    onShowHiddenToggle(!state.showHidden)
+                },
+                leadingIcon = {
+                    Checkbox(
+                        checked = state.showHidden,
+                        onCheckedChange = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
         }
     }
 }

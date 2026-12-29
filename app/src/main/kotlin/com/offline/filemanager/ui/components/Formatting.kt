@@ -19,6 +19,11 @@ fun formatSize(bytes: ULong): String {
     return String.format(Locale.getDefault(), pattern, value, units[unit])
 }
 
+fun formatGigabytes(bytes: Long): String {
+    val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+    return String.format(Locale.getDefault(), "%.1f GB", gb)
+}
+
 fun formatDate(epochSeconds: Long): String {
     if (epochSeconds <= 0L) return "Unknown"
     return SimpleDateFormat("MMM d, yyyy, HH:mm", Locale.getDefault())

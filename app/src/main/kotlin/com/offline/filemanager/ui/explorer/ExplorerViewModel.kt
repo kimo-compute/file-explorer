@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.offline.filemanager.FileManagerApp
 import com.offline.filemanager.platform.FileSystemGateway
+import com.offline.filemanager.platform.StorageStats
+import com.offline.filemanager.platform.readStorageStats
 import com.offline.filemanager.ui.components.parentPath
 import com.offline.filemanager.ui.components.userMessage
 import kotlinx.coroutines.CancellationException
@@ -32,6 +34,7 @@ data class ExplorerUiState(
     val error: String? = null,
     val highlightedPath: String? = null,
     val operationInProgress: String? = null,
+    val storageStats: StorageStats? = null,
 )
 
 /**
@@ -50,13 +53,24 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     private var scanToken: CancellationToken? = null
     private var loadSeq = 0
     private var loaded = false
+    private var statsLoaded = false
     private var rawEntries: List<FileEntry> = emptyList()
 
     /** Called when the explorer becomes visible. Loads Internal Storage on first use. */
     fun start() {
+        loadStorageStats()
         if (loaded) return
         loaded = true
         loadDirectory(_state.value.currentPath)
+    }
+
+    private fun loadStorageStats() {
+        if (statsLoaded) return
+        statsLoaded = true
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) { readStorageStats(gateway.rootPath) }
+            _state.update { it.copy(storageStats = stats) }
+        }
     }
 
     fun navigateTo(path: String, highlightPath: String? = null) {
@@ -366,6 +380,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         loadSeq++
         rawEntries = emptyList()
         loaded = false
+        statsLoaded = false
         _state.value = ExplorerUiState(currentPath = gateway.rootPath)
     }
 
